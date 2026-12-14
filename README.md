@@ -4,6 +4,17 @@
 
 **Studio Dragon Games** é a marca do estúdio. **Universo MOSAICO** reúne os projetos MOSAICO, incluindo histórias de dedução, Card, Loop e experiências educacionais vinculadas ao conceito; Eita! e outros jogos independentes não recebem esse selo. O selo não declara coautoria para produtos diferentes: vale a autoria e a licença de cada projeto.
 
+## Catálogo vigente do Universo MOSAICO — 14/12/2026
+
+- Histórias: A Casa da Costa, A Manhã do Carro-Forte e O Eco do Amanhã — VestChip.
+- [Mosaico Loop](https://lab-ra.dragongames.dev.br/mosaico-loop/sala/) — integrante narrativo em testes fechados; a rota antiga `cinco-minutos/sala/` foi substituída.
+- [Mosaico Card](https://mosaico-card.dragongames.dev.br/) — Novo Testamento, Filmes e Séries e Lugares.
+- [Mosaico Sala](https://mosaico-sala.web.app/) — atividades educativas de dedução distribuída.
+- Mosaico Vila Ética, Mosaico Alostase e Mosaico Homeodinâmico — edições educacionais com identidade da disciplina e seus próprios termos de acesso.
+- [Eita!](https://eita.dragongames.dev.br/) — jogo independente do Universo MOSAICO.
+
+Consulte o [padrão de identidade e autoria](documentos/PADRAO-IDENTIDADE-UNIVERSO-MOSAICO.md). Os registros de datas anteriores abaixo permanecem como histórico; não ampliam o acesso vigente.
+
 ## Situação atual — 24 de outubro de 2026
 
 Este repositório mantém o portal Dragon Games e materiais de desenvolvimento, históricos e de compatibilidade. A manutenção dos jogos separados ocorre em `casa-da-costa`, `carro-forte` e `eco-do-amanha`; Mosaico Card e Eita! também têm repositórios próprios. Consulte [a organização atual](documentos/ORGANIZACAO-DRAGON.md). O catálogo usa imagens locais em `brand/jogos/`, incluindo as do Eco do Amanhã. As histórias MOSAICO e Mosaico Card permanecem em testes fechados; **Eita! está em testes abertos**, com licença própria.
