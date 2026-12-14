@@ -1,5 +1,9 @@
 # Organização dos jogos Dragon Games
 
+## Identidade — 14/12/2026
+
+**Studio Dragon Games** é a marca do estúdio. **Universo MOSAICO** reúne os projetos MOSAICO, incluindo histórias de dedução, Card, Loop e experiências educacionais vinculadas ao conceito; Eita! e outros jogos independentes não recebem esse selo. O selo não declara coautoria para produtos diferentes: vale a autoria e a licença de cada projeto.
+
 Organização definida em 14/10/2026; disponibilidade revisada em 24/10/2026.
 
 ## Regra: um jogo = um repositório = um subdomínio

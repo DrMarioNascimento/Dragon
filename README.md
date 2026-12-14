@@ -1,5 +1,9 @@
 # Dragon Games
 
+## Identidade — 14/12/2026
+
+**Studio Dragon Games** é a marca do estúdio. **Universo MOSAICO** reúne os projetos MOSAICO, incluindo histórias de dedução, Card, Loop e experiências educacionais vinculadas ao conceito; Eita! e outros jogos independentes não recebem esse selo. O selo não declara coautoria para produtos diferentes: vale a autoria e a licença de cada projeto.
+
 ## Situação atual — 24 de outubro de 2026
 
 Este repositório mantém o portal Dragon Games e materiais de desenvolvimento, históricos e de compatibilidade. A manutenção dos jogos separados ocorre em `casa-da-costa`, `carro-forte` e `eco-do-amanha`; Mosaico Card e Eita! também têm repositórios próprios. Consulte [a organização atual](documentos/ORGANIZACAO-DRAGON.md). O catálogo usa imagens locais em `brand/jogos/`, incluindo as do Eco do Amanhã. As histórias MOSAICO e Mosaico Card permanecem em testes fechados; **Eita! está em testes abertos**, com licença própria.

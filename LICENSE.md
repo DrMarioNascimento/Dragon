@@ -2,6 +2,13 @@
 
 Copyright © 2026 Mário César Nascimento e Osana Melo Nascimento. Todos os direitos reservados.
 
+
+## Identidade editorial — 14 de dezembro de 2026
+
+**Studio Dragon Games** é a marca do estúdio. **Universo MOSAICO** reúne os projetos MOSAICO, incluindo histórias de dedução, Card, Loop e experiências educacionais vinculadas ao conceito; Eita! e outros jogos independentes não recebem esse selo. O selo não declara coautoria para produtos diferentes: vale a autoria e a licença de cada projeto.
+
+Esta identificação é exclusivamente editorial. Permanecem os titulares, o escopo, as autorizações, as restrições e os créditos de terceiros definidos neste documento. A marca do estúdio não constitui, por si, nova titularidade ou cessão de direitos.
+
 ## 1. Titularidade declarada
 
 1.1. O **MOSAICO — A Verdade é um Fragmento**, desenvolvido no repositório **Dragon**, é uma criação autoral de **Mário César Nascimento e Osana Melo Nascimento**, que são seus autores e titulares. A manutenção técnica e a publicação pelo perfil `DrMarioNascimento` não alteram a autoria nem transferem direitos a terceiros.
