@@ -8,10 +8,10 @@ import {runInNewContext} from 'node:vm';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const html=readFileSync(resolve(root,'index.html'),'utf8');
 const tracked=new Set(execFileSync('git',['ls-files','-z'],{cwd:root,encoding:'utf8'}).split('\0'));
-test('Eita está aberto e os quatro jogos protegidos continuam identificados como fechados',()=>{
- const cards=[...html.matchAll(/<article\b[^>]*class="game[^>]*>[\s\S]*?<\/article>/g)].map(m=>m[0]);assert.equal(cards.length,5);
+test('Eita está aberto e os cinco jogos protegidos continuam identificados como fechados',()=>{
+ const cards=[...html.matchAll(/<article\b[^>]*class="game[^>]*>[\s\S]*?<\/article>/g)].map(m=>m[0]);assert.equal(cards.length,6);assert.deepEqual(cards.map(c=>c.match(/<article[^>]* id="([^"]+)"/)[1]),['eita-quiz','casa-da-costa','carro-forte','eco-do-amanha','loop','mosaico-card']);
  for(const card of cards){assert.match(card,/id="eita-quiz"/.test(card)?/status-aberto">Testes abertos/:/status-fechado">Testes fechados/);}
- assert.match(cards.find(s=>/id="eita-quiz"/.test(s)),/Google/);
+ assert.match(cards.find(s=>/id="eita-quiz"/.test(s)),/Google/);assert.match(html,/© Studio Dragon Games/);assert.match(html,/Universo MOSAICO/);
  assert.match(html,/https:\/\/(?:www\.)?drmarionascimento.com.br\/#acesso-publico/);
 });
 test('recursos locais do catálogo são arquivos publicados e links de jogos usam HTTPS',()=>{
