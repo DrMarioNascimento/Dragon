@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mosaico Vila · comunidade, recursos e regras</title>
+<link rel="icon" href="assets/icones/app-mosaico-vila-180.png">
+<link rel="apple-touch-icon" href="assets/icones/app-mosaico-vila-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/sala.css">
+<style>
+  /* R40: capa — a mesma maquete ao entardecer do telão (céu, horizonte quente, morros) e a rua com as miniaturas */
+  .capa { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 26px; align-items: center; padding: 30px 28px 26px; overflow: hidden;
+    background:
+      radial-gradient(ellipse 44% 17% at 10% 106%, #071730 0 97%, transparent 100%),
+      radial-gradient(ellipse 50% 13% at 80% 106%, #0a1e3c 0 97%, transparent 100%),
+      radial-gradient(ellipse 110% 70% at 50% 112%, rgba(251, 170, 60, .50), transparent 70%),
+      radial-gradient(ellipse 90% 70% at 50% -20%, #1a4270 0%, transparent 70%),
+      linear-gradient(180deg, #0b1d3a 0%, #172a52 62%, #2c2a55 100%); }
+  .capa h1 { font-size: 40px; font-weight: 800; letter-spacing: -.02em; line-height: 1.05; text-shadow: 0 2px 0 rgba(0, 0, 0, .35); margin-bottom: 6px; }
+  .capa p.muted { color: #c3d4e8; max-width: 62ch; }
+  .capa .ico3.xl { width: 136px; height: 136px; filter: drop-shadow(0 10px 10px rgba(0, 0, 0, .5)) drop-shadow(0 0 26px rgba(251, 191, 36, .25)); }
+  .vitrine { position: relative; display: flex; flex-wrap: nowrap; gap: 8px; align-items: flex-end; margin-top: 14px; padding: 0 10px 12px; }
+  .vitrine img { flex: 0 1 46px; min-width: 0; width: 46px; height: auto; aspect-ratio: 1; object-fit: contain; filter: drop-shadow(0 5px 3px rgba(0, 0, 0, .5)); position: relative; z-index: 1; }
+  .vitrine::after { content: ""; position: absolute; left: 0; right: 0; bottom: 2px; height: 16px; border-radius: 10px;
+    background: linear-gradient(180deg, #2b6d68, #17403f); box-shadow: 0 4px 0 #061a1c, inset 0 1px 0 rgba(255, 255, 255, .22); }
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) { .vitrine img { transition: transform .18s; } .vitrine img:hover { transform: translateY(-5px); } }
+  .portas { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+  .porta h2 { display: flex; align-items: center; gap: 10px; }
+  .passos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 8px; }
+  .passo { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 13px; font-size: 14px; line-height: 1.3;
+    background: linear-gradient(180deg, #1e3f6b, #112646); border: 1px solid rgba(160, 200, 255, .2); border-bottom-color: rgba(0, 0, 0, .4);
+    box-shadow: 0 4px 0 #040b17, inset 0 1px 0 rgba(255, 255, 255, .12); }
+  .passo b { display: block; font-size: 12px; color: var(--o2); letter-spacing: .1em; text-transform: uppercase; }
+  @media (max-width: 640px) { .passos { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 560px) { .capa { grid-template-columns: minmax(0, 1fr); text-align: center; padding: 24px 18px 22px; } .capa .ico3.xl { margin: 0 auto; width: 120px; height: 120px; } .capa p.muted { margin-left: auto; margin-right: auto; } .vitrine { justify-content: center; } }
+  @media (max-width: 420px) { main { padding: 18px 12px !important; } .capa h1 { font-size: 32px; } .passo { padding: 8px 10px; gap: 8px; font-size: 13px; } .passo .ico3.m { width: 30px; height: 30px; } .vitrine { gap: 4px; padding: 0 4px 12px; } }
+</style>
+</head>
+<body ontouchstart="">
+<header class="ent-topo"><img class="ico3" src="assets/icones/app-mosaico-vila.webp" alt=""><div><div class="ent-kicker">Sala de jogo</div><div class="ent-titulo">Mosaico Vila</div></div></header>
+<main class="ent-wrap">
+  <p class="ent-frase">A turma vira uma vila. Cada família toma decisões que afetam a mata, a moradia e o bem público.</p>
+  <div class="ent-grade">
+    <form class="ent-card" id="participar" novalidate><div class="topo-card"><div><p class="ent-rot">Participar</p><h2>Entrar com o código</h2></div><img class="ico3" src="assets/icones/participar.webp" alt=""></div>
+      <p class="muted" style="margin:0">Use o código ou o QR que o Mestre mostrar. Não precisa de cadastro.</p>
+      <label class="ent-field" for="cod">Código da sala</label>
+      <input class="ent-cod" id="cod" maxlength="5" placeholder="CÓDIGO" autocomplete="off" autocapitalize="characters" aria-describedby="erro-cod">
+      <button class="btn block" type="submit">Entrar</button><p class="ent-erro" id="erro-cod" role="alert"></p></form>
+    <div class="ent-card escuro"><div class="topo-card"><div><p class="ent-rot">Conduzir</p><h2>Mestre</h2></div><img class="ico3" src="assets/icones/conduzir.webp" alt=""></div>
+      <p class="muted" style="margin:0">Entre com a conta Google autorizada para criar e conduzir uma sala. O telão abre separadamente.</p>
+      <a class="btn professor block" href="professor/index.html"><span class="entrada-prof"><img class="cadeado" src="assets/icones/cadeado-fechado.png" width="36" height="36" alt="" aria-hidden="true">Entrar como Mestre</span></a>
+      <a class="btn contorno block" href="telao/index.html"><img class="ico3" src="assets/icones/telao.webp" alt="">Abrir telão</a></div>
+  </div>
+  <div class="card col"><h2 class="row"><img class="ico3 g" src="assets/icones/ideia.webp" alt="">Como é uma partida</h2>
+    <p class="muted">Cinco anos e fechamento, cerca de 47 a 49 minutos. Uma novidade por ano, com exemplo resolvido no telão e pergunta rápida no celular. No caminho, algumas propostas que mudam de partida para partida.</p>
+    <div class="passos">
+      <div class="passo"><img class="ico3 m" src="assets/icones/economia.webp" alt=""><div><b>Ano 1</b>Renda e bem público</div></div>
+      <div class="passo"><img class="ico3 m" src="assets/icones/arvore-redonda.webp" alt=""><div><b>Ano 2</b>A mata comum</div></div>
+      <div class="passo"><img class="ico3 m" src="assets/icones/sobrado.webp" alt=""><div><b>Ano 3</b>Moradia e aluguel</div></div>
+      <div class="passo"><img class="ico3 m" src="assets/icones/balanca.webp" alt=""><div><b>Votação</b>Monopólio ou Prosperidade</div></div>
+      <div class="passo"><img class="ico3 m" src="assets/icones/lote-alfinete.webp" alt=""><div><b>Ano 4</b>Mercado de lotes</div></div>
+      <div class="passo"><img class="ico3 m" src="assets/icones/meta.webp" alt=""><div><b>Ano 5</b>O último ano</div></div>
+    </div>
+    <a class="btn sec block" href="manual/Mosaico-Vila-Manual-v1.0.pdf" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:center;text-decoration:none;margin-top:12px"><img class="ico3" src="assets/icones/conduzir.webp" alt="">Manual completo (PDF)</a>
+  </div>
+  <p class="faint">© Studio Dragon Games · Universo MOSAICO · Criação e Desenvolvimento · Prof. Mário César Nascimento, PhD · Ética Interativa</p>
+</main>
+<script type="module">
+import { codigoValido, formularioCodigo, linkAluno, mensagemCodigo, normalizar } from "./js/sala/entrada.js";
+const c = document.getElementById("cod");
+const erro = document.getElementById("erro-cod");
+formularioCodigo(c, (codigo) => {
+  erro.textContent = mensagemCodigo(codigo);
+  if (codigoValido(codigo)) location.href = linkAluno(new URL("./", location.href), codigo);
+});
+c.addEventListener("input", () => { erro.textContent = ""; });
+const codigo = normalizar(new URLSearchParams(location.search).get("sala"));
+if (codigoValido(codigo)) location.replace(linkAluno(new URL("./", location.href), codigo));
+else if (codigo) { c.value = codigo; erro.textContent = mensagemCodigo(codigo); }
+</script>
+</body>
+</html>
