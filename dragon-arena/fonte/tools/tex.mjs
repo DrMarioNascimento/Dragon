@@ -1,0 +1,2 @@
+import { NodeIO } from '@gltf-transform/core'; import { ALL_EXTENSIONS } from '@gltf-transform/extensions'; import fs from 'node:fs';
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS); const d = await io.read('../assets/agente.glb'); const m = d.getRoot().listMaterials()[0]; const t = m.getBaseColorTexture(); console.log(t.getMimeType(), t.getImage().length, t.getSize()); fs.writeFileSync('debug/agente-cor.webp', t.getImage());

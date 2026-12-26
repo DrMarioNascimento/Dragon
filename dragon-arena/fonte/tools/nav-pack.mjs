@@ -1,0 +1,10 @@
+import fs from 'node:fs';
+const id = process.argv[2]; const j = JSON.parse(fs.readFileSync(`../assets/${id}-nav.json`));
+const n = j.n; let m = 0; for (const e of j.e) m += e.length;
+const buf = new ArrayBuffer(8 + n * 12 + (n + 1) * 4 + m * 2 + (m % 2 ? 2 : 0)); const dv = new DataView(buf);
+dv.setUint32(0, n, true); dv.setUint32(4, m, true);
+new Float32Array(buf, 8, n * 3).set(j.p);
+const off = new Uint32Array(buf, 8 + n * 12, n + 1); const adj = new Uint16Array(buf, 8 + n * 12 + (n + 1) * 4, m);
+let k = 0; for (let i = 0; i < n; i++) { off[i] = k; for (const q of j.e[i]) adj[k++] = q; } off[n] = k;
+fs.writeFileSync(`../assets/${id}-nav.bin`, Buffer.from(buf)); fs.unlinkSync(`../assets/${id}-nav.json`);
+console.log('nav.bin', n, 'nós', m, 'arestas', (buf.byteLength / 1024).toFixed(0), 'KB');

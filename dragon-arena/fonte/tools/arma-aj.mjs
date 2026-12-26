@@ -1,0 +1,11 @@
+// Troca de arma pelos ajustes, no meio da partida.
+import puppeteer from 'puppeteer-core';
+const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--mute-audio'] });
+const p = await b.newPage(); await p.setViewport({ width: 844, height: 390, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }); const er = []; p.on('pageerror', (e) => er.push(e.message)); const dorme = (ms) => new Promise((r) => setTimeout(r, ms));
+const U = process.argv[2] || 'http://localhost:8765/site/index.html'; await p.goto(U); await p.waitForFunction('window.__pronto===true', { timeout: 180000 }); await p.evaluate(() => { localStorage.clear(); localStorage.setItem('dragon-arena:manualVisto', 'true'); }); await p.goto(U); await p.waitForFunction('window.__pronto===true', { timeout: 180000 });
+await p.evaluate(() => { __J.comeca({ modo: 'dominio', nivel: 0, lado: 1 }); }); await dorme(600); await p.evaluate(() => { __J.pausado = true; let k = 0; while (__J.partida.fase !== 'jogo' && k++ < 400) __J.passo(); __J.pausado = false; });
+const antes = await p.evaluate(() => __J.cena.vm.tipo); await p.evaluate(() => __J.controles.aoAjustes()); await dorme(300); await p.evaluate(() => document.querySelector('[data-aba=arma]').click()); await dorme(300); await p.screenshot({ path: 'debug/aj-arma.png' });
+const R = []; for (const t of ['estelar', 'compacta', 'carabina', 'fuzil', 'estelar']) { await p.evaluate((t) => document.querySelector(`[data-arma=${t}]`).click(), t); await dorme(200); R.push(await p.evaluate(() => __J.cena.vm.tipo + '/' + document.querySelector('.armas .sel').dataset.arma)); }
+await p.evaluate(() => document.querySelector('[data-a=volta]').click()); await dorme(600); await p.screenshot({ path: 'debug/aj-arma-jogo.png' });
+const fim = await p.evaluate(() => ({ vm: __J.cena.vm.tipo, cor: '#' + __J.cena.vm.cor.getHexString(), equipe: __J.partida.equipes[__J.partida.humano.time].cor, guardado: JSON.parse(localStorage.getItem('dragon-arena:ajustes')).armaTipo, pausado: __J.pausado, armasNaCamera: __J.cena.cam.children.filter((c) => c.isGroup).length }));
+console.log('antes', antes, '· trocas', R.join(' '), '·', JSON.stringify(fim), '·', er.join('|') || 'sem erros'); await b.close();
