@@ -1,0 +1,11 @@
+import puppeteer from 'puppeteer-core';
+const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--mute-audio'] });
+const base = process.argv[2] || 'http://localhost:8770/';
+for (const [w, h, n] of [[390, 844, 'cel'], [1280, 800, 'pc']]) { const p = await b.newPage(); await p.setViewport({ width: w, height: h, deviceScaleFactor: n === 'cel' ? 2 : 1 }); const er = []; p.on('pageerror', (e) => er.push(e.message)); const ruins = []; p.on('response', (r) => { if (r.status() >= 400 && r.url().startsWith(base)) ruins.push(r.url()); });
+  await p.goto(base + 'index.html', { waitUntil: 'networkidle2' }); await p.evaluate(() => document.querySelector('#dragon-arena').scrollIntoView()); await new Promise((r) => setTimeout(r, 900));
+  const e = await p.$('#dragon-arena'); await e.screenshot({ path: `/home/claude/dragon-arena/debug/hub-${n}.png` });
+  const d = await p.evaluate(() => { const c = document.querySelector('#dragon-arena'); const imgs = [...c.querySelectorAll('img')].map((i) => i.complete && i.naturalWidth > 0); const a = c.querySelector('a.btn'); return { imgs, link: a.href, larguraOk: document.documentElement.scrollWidth <= innerWidth, antesDoEita: !!(c.compareDocumentPosition(document.querySelector('#eita-quiz')) & 4) }; });
+  console.log(n, JSON.stringify(d), 'erros:', er.length, 'faltando:', ruins.join(' ') || 'nada'); await p.close(); }
+// o jogo abre a partir da pasta do Dragon, sem pedir nada de fora dela
+const p = await b.newPage(); await p.setViewport({ width: 844, height: 390, hasTouch: true, isMobile: true }); const fora = [], ruins = []; p.on('request', (q) => { const u = q.url(); if (!u.startsWith(base + 'dragon-arena/') && !u.includes('fonts.g') && !u.startsWith('data:') && !u.startsWith('blob:')) fora.push(u); }); p.on('response', (r) => { if (r.status() >= 400) ruins.push(r.url()); });
+await p.goto(base + 'dragon-arena/'); await p.waitForFunction('window.__pronto===true', { timeout: 180000 }); console.log('jogo na pasta do Dragon: versão', await p.evaluate(() => __J.VERSAO), '· pedidos fora da pasta:', fora.join(' ') || 'nenhum', '· faltando:', ruins.join(' ') || 'nada'); await b.close();

@@ -1,5 +1,5 @@
 // Números do GDD 1.2 (atributos comuns aos seis participantes e regras das três missões).
-export const VER = '0.8.1';
+export const VER = '0.8.2';
 export const C = {
   STEP: 1 / 30,
   HP: 100, SPEED: 4, EYE: 1.55, RADIUS: 0.27, HEIGHT: 1.7,

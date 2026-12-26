@@ -18,6 +18,7 @@ Documento de projeto, não vai para o jogador.
 | 0.7.0 | 25/12/2026 | Quatro armas aprovadas (Fuzil de pulso, Compacta, Carabina de precisão, Pulsar estelar). Aba Arma nos ajustes: troca de arma a qualquer momento, até no meio da partida; a cor dos detalhes é sempre a da equipe. |
 | 0.8.0 | 26/12/2026 | Teste aberto. Depois da 3ª partida o jogo convida a pessoa a responder a escala (10 notas de 1 a 5, missão preferida e duas perguntas abertas); se ela adiar, convida só mais uma vez, 3 partidas depois. Botão "Dar opinião" fixo na tela inicial. Resposta anônima, gravada no banco do projeto Firebase dragon-arena-dg (Firestore, coleção arenaRespostas, só criação; ninguém lê por fora). Sem rede, a resposta fica guardada e segue na próxima abertura. Teste: tools/escala.mjs. |
 | 0.8.1 | 26/12/2026 | A resposta da escala passa a levar o endereço de onde a pessoa jogou (LAB-RA ou Dragon Games). Jogo copiado inteiro para o repositório Dragon (pasta dragon-arena/), com card próprio na página da Dragon Games. |
+| 0.8.2 | 26/12/2026 | O questionário do teste aberto volta a cada três partidas (3ª, 6ª, 9ª…), contando a partir da última resposta ou do último "Depois". A resposta leva o número de vezes que a pessoa já respondeu. |
 
 ## Feito
 
