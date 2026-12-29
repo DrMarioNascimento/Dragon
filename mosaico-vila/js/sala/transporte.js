@@ -41,6 +41,31 @@ async function bancoReal() {
   const ehGoogle = (u) => !!(u && !u.isAnonymous && u.providerData.some((p) => p.providerId === 'google.com'));
   return {
     real: true,
+    assumir(c, aba, inicial) {
+      const kv = ref('salas/' + c + '/kv/mestre-vila');
+      return fs.runTransaction(db, async tx => {
+        const mem = (await tx.get(kv)).data() || inicial;
+        tx.set(kv, { ...mem, aba });
+        return mem;
+      });
+    },
+    confirmar(c, lote) {
+      const raiz = 'salas/' + c, kv = ref(raiz + '/kv/mestre-vila');
+      return fs.runTransaction(db, async tx => {
+        const mem = (await tx.get(kv)).data();
+        if (mem?.aba !== lote.aba) return false;
+        if (mem.rev === lote.rev) return true; // confirmação perdida
+        if (mem.rev + 1 !== lote.rev) return false;
+        const { pedidos, ...dados } = lote;
+        tx.set(kv, dados);
+        tx.set(ref(raiz + '/pub/estado'), { j: lote.j, rev: lote.rev, em: fs.serverTimestamp() });
+        for (const [id, resposta] of pedidos) {
+          if (resposta) tx.set(ref(raiz + '/respostas/' + id), resposta);
+          tx.delete(ref(raiz + '/pedidos/' + id));
+        }
+        return true;
+      });
+    },
     async identificar() {
       await auth.authStateReady();
       if (!auth.currentUser) await au.signInAnonymously(auth);
@@ -68,7 +93,10 @@ async function bancoReal() {
     agora: () => fs.serverTimestamp(),
     ouvir(caminho, cb, erro) { return fs.onSnapshot(ref(caminho), (s) => cb(s.exists() ? s.data() : null), (e) => erro && erro(e)); },
     ouvirNovos(colecao, cb, erro) {
-      return fs.onSnapshot(fs.collection(db, ...colecao.split('/')), (s) => s.docChanges().forEach((m) => { if (m.type === 'added') cb(m.doc.id, m.doc.data()); }), (e) => erro && erro(e));
+      // Uma página antiga pode ter cache de um pedido já confirmado.
+      return fs.onSnapshot(fs.collection(db, ...colecao.split('/')), { includeMetadataChanges: true }, s => {
+        if (!s.metadata.fromCache) for (const d of s.docs) if (!d.metadata.hasPendingWrites) cb(d.id, d.data());
+      }, e => erro && erro(e));
     }
   };
 }
@@ -83,6 +111,23 @@ function bancoFalso() {
   setInterval(() => ouvintes.forEach((f) => f()), 120);
   return {
     real: false,
+    async assumir(c, aba, inicial) {
+      const kv = 'salas/' + c + '/kv/mestre-vila', mem = ler(kv) || inicial;
+      gravarLocal(kv, { ...mem, aba });
+      return mem;
+    },
+    async confirmar(c, lote) {
+      const raiz = 'salas/' + c, kv = raiz + '/kv/mestre-vila', mem = ler(kv);
+      if (mem?.aba !== lote.aba) return false;
+      const { pedidos, ...dados } = lote;
+      gravarLocal(raiz + '/pub/estado', { j: lote.j, rev: lote.rev, em: Date.now() });
+      for (const [id, resposta] of pedidos) {
+        if (resposta) gravarLocal(raiz + '/respostas/' + id, resposta);
+        localStorage.removeItem(P + raiz + '/pedidos/' + id);
+      }
+      gravarLocal(kv, dados);
+      return true;
+    },
     async identificar() { return quem; },
     async entrarGoogleNoToque() { sessionStorage.setItem('SF_PROF', '1'); return { uid: quem, email: 'prof@teste', nome: 'Mestre de teste' }; },
     async usuario() { return sessionStorage.getItem('SF_PROF') ? { uid: quem, email: 'prof@teste', nome: 'Mestre de teste' } : null; },
@@ -113,29 +158,35 @@ export async function conectar() {
 const PUB_MIN_MS = 250;
 const ACOES_DO_ALUNO = new Set(['achei', 'alvara', 'controle', 'lance', 'mente', 'palpite', 'palpitePct', 'pequena', 'prever', 'propor', 'quem', 'voto', 'final', 'marca']);
 
-export async function abrirSala(jogo, aoEntrar, aoAcao) {
+export async function abrirSala(jogo, aoEntrar, aoAcao, estadoAtual) {
   const b = await conectar();
   const uid = await b.identificar();
   let codigo = null;
   for (let i = 0; i < 8; i++) { const c = gerarCodigo(); if (!(await b.ler('salas/' + c))) { codigo = c; break; } }
   if (!codigo) throw new Error('Não consegui um código livre. Tente de novo.');
   await b.criar('salas/' + codigo, { dono: uid, jogo, info: JSON.stringify({ jogo, liberada: true }), criadaEm: b.agora() });
-  return ligarAnfitriao(b, codigo, uid, aoEntrar, aoAcao);
+  return ligarAnfitriao(b, codigo, uid, aoEntrar, aoAcao, estadoAtual);
 }
 
-export async function retomarSala(codigo, aoEntrar, aoAcao) {
+export async function retomarSala(codigo, aoEntrar, aoAcao, estadoAtual) {
   const b = await conectar();
   const uid = await b.identificar();
   const s = await b.ler('salas/' + codigo);
   if (!s || s.dono !== uid || s.jogo !== JOGO) throw new Error('Esta sala não é sua ou já não existe.');
-  return ligarAnfitriao(b, codigo, uid, aoEntrar, aoAcao);
+  return ligarAnfitriao(b, codigo, uid, aoEntrar, aoAcao, estadoAtual);
 }
 
-function ligarAnfitriao(b, codigo, uid, aoEntrar, aoAcao) {
+async function ligarAnfitriao(b, codigo, uid, aoEntrar, aoAcao, estadoAtual) {
   let guardado = []; try { guardado = JSON.parse(localStorage.getItem('SALA-MAPA-' + codigo) || '[]'); } catch {}
-  const mapa = new Map(guardado);   // uid do aluno → id no jogo (guardado no aparelho, para o professor poder recarregar a página)
-  const processados = new Set();
-  let ultimo = '', ultimoEm = 0, timer = 0, pendente = null;
+  const aba = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
+  const mem = await b.assumir(codigo, aba, { mapa: JSON.stringify(guardado), rev: 0, j: JSON.stringify(estadoAtual()) });
+  const mapa = new Map(JSON.parse(mem.mapa));
+  const processados = new Set(), pedidos = new Map(), fila = new Map();
+  let ultimo = '', rev = mem.rev, timer = 0, lote = null, gravando = false, encerrada = false;
+  const aviso = texto => {
+    const el = document.getElementById('convite-status');
+    if (el) el.textContent = texto;
+  };
   const salvarMapa = () => { try { localStorage.setItem('SALA-MAPA-' + codigo, JSON.stringify([...mapa])); } catch {} };
   const desligar = [];
   // R43: sinal de presença de cada celular (o aluno grava presenca/<uid> a cada ~20 s; aqui só se lê o documento de cada um)
@@ -146,52 +197,89 @@ function ligarAnfitriao(b, codigo, uid, aoEntrar, aoAcao) {
     desligar.push(b.ouvir(`salas/${codigo}/presenca/${uid}`, (d) => {
       const em = d && d.em, ms = typeof em === 'number' ? em : em && em.toMillis ? em.toMillis() : 0;
       const id = mapa.get(uid);
-      if (id && ms > (sinais.get(id) || 0)) sinais.set(id, ms);
+      if (id && ms) sinais.set(id, Date.now());
     }, () => {}));
   };
   for (const [u, i] of mapa) observar(u, i);
-  const responder = (pedido, resp, uidAluno) => b.gravar(`salas/${codigo}/respostas/${pedido}`, { uid: uidAluno, ok: !!resp.ok, erro: resp.erro || '', j: JSON.stringify(resp.dados || {}) }).catch(() => {});
-  desligar.push(b.ouvirNovos(`salas/${codigo}/pedidos`, async (id, p) => {
+  const responder = (pedido, resp, uidAluno) => pedidos.set(pedido, { uid: uidAluno, ok: !!resp.ok, erro: resp.erro || '', j: JSON.stringify(resp.dados || {}) });
+  const aplicar = (id, p) => {
     if (processados.has(id)) return; processados.add(id);
+    pedidos.set(id, null);
     try {
       const j = JSON.parse(p.j || '{}');
       if (p.tipo === 'entrar') {
         const r = aoEntrar(String(j.nome || '').trim().slice(0, 24), p.uid, !!j.reassumir, mapa.get(p.uid), j.forma, j.emoji);
-        if (!r || !r.ok) { await responder(id, { ok: false, erro: (r && r.erro) || 'A entrada não está liberada.', dados: { cod: r && r.cod } }, p.uid); return; }
+        if (!r || !r.ok) { responder(id, { ok: false, erro: (r && r.erro) || 'A entrada não está liberada.', dados: { cod: r && r.cod } }, p.uid); return; }
         const idJogo = r.id;
         if (mapa.get(p.uid) !== idJogo) {
           for (const [u, i] of [...mapa]) if (i === idJogo && u !== p.uid) mapa.delete(u);   // quem volta de outro aparelho assume o lugar
           mapa.set(p.uid, idJogo);
-          salvarMapa();
         }
         observar(p.uid, idJogo);
-        await responder(id, { ok: true, dados: { id: idJogo } }, p.uid);
+        responder(id, { ok: true, dados: { id: idJogo } }, p.uid);
       } else if (p.tipo === 'aluno') {
         const idJogo = mapa.get(p.uid);
         const a = j.a;
         if (idJogo && a && typeof a === 'object' && ACOES_DO_ALUNO.has(a.t)) { a.id = idJogo; aoAcao(a, idJogo); }
       }
     } catch { /* pedido malformado: ignora */ }
-    b.apagar(`salas/${codigo}/pedidos/${id}`).catch(() => {});
+  };
+  const agendar = (espera = PUB_MIN_MS) => {
+    if (!encerrada && !timer && !gravando) timer = setTimeout(gravar, espera);
+  };
+  const gravar = async () => {
+    timer = 0;
+    if (encerrada || gravando) return;
+    if (!lote) {
+      // Vínculos, ação, recibo e retirada da fila pertencem à mesma revisão.
+      for (const [id, p] of fila) {
+        fila.delete(id); aplicar(id, p);
+        if (pedidos.size >= 80) break;
+      }
+      const j = JSON.stringify(estadoAtual());
+      if (!pedidos.size && ultimo === j) return;
+      lote = { j, aba, rev: rev + 1, mapa: JSON.stringify([...mapa]), pedidos: [...pedidos] };
+      pedidos.clear();
+    }
+    gravando = true;
+    let atraso = PUB_MIN_MS;
+    try {
+      if (!(await b.confirmar(codigo, lote))) {
+        encerrar(); aviso('Outra aba assumiu a sala. Use o painel que está ativo.'); return;
+      }
+      rev = lote.rev; ultimo = lote.j; lote = null;
+      salvarMapa();
+      try { localStorage.setItem('vila-prof-sala:' + codigo, ultimo); } catch {}
+      if (document.getElementById('convite-status')?.dataset.pendente === '1') {
+        document.getElementById('convite-status').dataset.pendente = '';
+        aviso('Sala sincronizada.');
+      }
+    } catch (e) {
+      atraso = 1500;
+      console.warn('Aguardando confirmação da sala', e);
+      const el = document.getElementById('convite-status'); if (el) el.dataset.pendente = '1';
+      aviso('Aguardando confirmação. A sala tentará novamente.');
+    } finally {
+      gravando = false;
+      if (lote || fila.size || ultimo !== JSON.stringify(estadoAtual())) agendar(atraso);
+    }
+  };
+  function encerrar() { encerrada = true; desligar.forEach(f => f && f()); clearTimeout(timer); }
+  desligar.push(b.ouvirNovos('salas/' + codigo + '/pedidos', (id, p) => {
+    if (!encerrada && !processados.has(id)) { fila.set(id, p); agendar(); }
   }));
-  const gravar = () => { timer = 0; if (pendente == null) return; const j = pendente; pendente = null; ultimo = j; ultimoEm = Date.now(); b.gravar(`salas/${codigo}/pub/estado`, { j, em: b.agora() }).catch(() => {}); };
   return {
     codigo, uid,
-    publicar(estado) {
-      const j = JSON.stringify(estado);
-      if (j === ultimo || j === pendente) return;
-      pendente = j;
-      const espera = Math.max(0, PUB_MIN_MS - (Date.now() - ultimoEm));
-      if (!timer) timer = setTimeout(gravar, espera);
-    },
+    recuperado: mem.j ? JSON.parse(mem.j) : null,
+    publicar(estado) { if (JSON.stringify(estado) !== ultimo || lote || fila.size) agendar(); },
     sinalDe: (id) => (sinais.has(id) ? (Date.now() - sinais.get(id)) / 1000 : Infinity),   // segundos sem sinal
     removerVinculo(id) {
       for (const [u, i] of mapa) if (i === id) mapa.delete(u);
-      sinais.delete(id); salvarMapa();
+      sinais.delete(id); agendar();
     },
-    entradaLiberada(sim) { return b.atualizar('salas/' + codigo, { info: JSON.stringify({ jogo: JOGO, liberada: !!sim }) }); },
+    entradaLiberada(sim) { if (encerrada) return Promise.reject(new Error("Painel inativo")); return b.atualizar('salas/' + codigo, { info: JSON.stringify({ jogo: JOGO, liberada: !!sim }) }); },
     ouvirTelao(cb) { return b.ouvir(`salas/${codigo}/presenca/telao`, cb); },
-    encerrar() { desligar.forEach((f) => f && f()); clearTimeout(timer); }
+    encerrar
   };
 }
 
