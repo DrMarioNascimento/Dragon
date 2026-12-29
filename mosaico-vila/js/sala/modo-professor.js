@@ -7,7 +7,7 @@ import { novoLocal, renderAluno, acaoAluno, temaFamilia } from "../views/aluno.j
 import { passoAuto, perfilBot, papelBully } from "../bots.js";
 import { ico } from "../views/desenho.js";
 import { montar, setPath } from "../ui.js";
-import { conectar, abrirSala, retomarSala, lerSala } from "./transporte.js";
+import { conectar, abrirSala, retomarSala, lerSala } from "./transporte.js?v=20261228";
 
 import { JOGO, linkAluno, linkTelao } from "./entrada.js";
 const CHAVE = "vila-prof-sala";
@@ -59,10 +59,11 @@ async function abrir(codigo) {
       const info = await lerSala(codigo);
       if (!sv || !info) throw new Error("Não encontrei o estado salvo da sua sala. Você pode criar uma nova.");
       st = JSON.parse(sv);
-      sala = await retomarSala(codigo, aoEntrar, aoAcao);
+      sala = await retomarSala(codigo, aoEntrar, aoAcao, () => st);
+      if (sala.recuperado) st = sala.recuperado;
       liberada = info.liberada;
     } else {
-      sala = await abrirSala(JOGO, aoEntrar, aoAcao); st = estadoInicial(); liberada = true;
+      st = estadoInicial(); sala = await abrirSala(JOGO, aoEntrar, aoAcao, () => st); liberada = true;
     }
     seq = Number(localStorage.getItem(CHAVE + ":seq:" + sala.codigo)) || 0;
     st.codigo = sala.codigo;
@@ -176,7 +177,7 @@ function painel() {
   document.getElementById("mestre-float").onclick = () => { aba = aba === "meu" ? "painel" : "meu"; mostrarAba(true); window.scrollTo(0, 0); };
   subs.add(() => { caixaHost(); mostrarAba(); }); caixaHost(); mostrarAba();
   setInterval(() => prof.draw(), 5000);   // o sinal dos celulares muda sem o estado mudar
-  subs.add(() => { sala.publicar(st); localStorage.setItem(CHAVE + ":" + sala.codigo, JSON.stringify(st)); });
+  subs.add(() => sala.publicar(st));
   sala.publicar(st);
   const status = document.getElementById("convite-status");
   document.getElementById("copiar").onclick = async () => {
