@@ -8,9 +8,13 @@ import {runInNewContext} from 'node:vm';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const html=readFileSync(resolve(root,'index.html'),'utf8');
 const tracked=new Set(execFileSync('git',['ls-files','-z'],{cwd:root,encoding:'utf8'}).split('\0'));
-test('Eita está aberto e os cinco jogos protegidos continuam identificados como fechados',()=>{
- const cards=[...html.matchAll(/<article\b[^>]*class="game[^>]*>[\s\S]*?<\/article>/g)].map(m=>m[0]);assert.equal(cards.length,6);assert.deepEqual(cards.map(c=>c.match(/<article[^>]* id="([^"]+)"/)[1]),['eita-quiz','casa-da-costa','carro-forte','eco-do-amanha','loop','mosaico-card']);
- for(const card of cards){assert.match(card,/id="eita-quiz"/.test(card)?/status-aberto">Testes abertos/:/status-fechado">Testes fechados/);}
+test('Dragon Arena e Eita estão abertos e os seis jogos protegidos permanecem fechados',()=>{
+ const cards=[...html.matchAll(/<article\b[^>]*class="game[^>]*>[\s\S]*?<\/article>/g)].map(m=>m[0]);assert.equal(cards.length,8);assert.deepEqual(cards.map(c=>c.match(/<article[^>]* id="([^"]+)"/)[1]),['dragon-arena','eita-quiz','casa-da-costa','carro-forte','eco-do-amanha','loop','mosaico-card','mosaico-vila']);
+ for(const card of cards){
+  if(/id="dragon-arena"/.test(card))assert.match(card,/status-aberto">Teste aberto/);
+  else if(/id="eita-quiz"/.test(card))assert.match(card,/status-aberto">Testes abertos/);
+  else assert.match(card,/status-fechado">Testes fechados/);
+ }
  assert.match(cards.find(s=>/id="eita-quiz"/.test(s)),/Google/);assert.match(html,/© Studio Dragon Games/);assert.match(html,/Universo MOSAICO/);
  assert.match(html,/https:\/\/(?:www\.)?drmarionascimento.com.br\/#acesso-publico/);
 });
