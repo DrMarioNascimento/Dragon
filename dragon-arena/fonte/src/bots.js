@@ -104,7 +104,12 @@ export class Cerebro {
       lista.push([v, i]);
     });
     lista.sort((a, b) => b[0] - a[0]);
-    let esc = lista[0][1]; if (p === 'imprevisivel' && lista.length > 2 && lista[1][0] > lista[0][0] * 0.6) esc = lista[Math.floor(m.rand() * 2)][1];
+    // compromisso com o destino: só troca de setor quando outro vale bem mais, e não sorteia outro ponto do mesmo setor a cada decisão
+    // (sem isso o personagem hesitava entre dois setores de valor parecido e ficava indo e voltando no mesmo lugar)
+    const tem = atual != null && atual >= 0 && this.cam; const vAtual = tem ? (lista.find((x) => x[1] === atual) || [0])[0] : 0;
+    let esc = lista[0][1]; if (p === 'imprevisivel' && !tem && lista.length > 2 && lista[1][0] > lista[0][0] * 0.6) esc = lista[Math.floor(m.rand() * 2)][1];
+    if (tem && vAtual > 0 && lista[0][0] < vAtual * 1.3) esc = atual;
+    if (tem && esc === atual && !this.chegou(0.8)) return;
     this.visitou.add(esc); const nos = S[esc].nos; this.vaiPara(nos[Math.floor(m.rand() * nos.length)], { setor: esc });
   }
 
@@ -235,18 +240,31 @@ export class Cerebro {
     }
     if (alvoNo < 0) { this.tPreso = 0; if (this.pPreso) this.pPreso.copy(c.pos); return; }
     this.tCam -= dt;
-    if (!this.cam || this.camAlvo !== alvoNo || this.tCam <= 0) { const de = c.no >= 0 ? c.no : this.noDe(c.pos); this.cam = nav.path(de, alvoNo); this.camAlvo = alvoNo; this.ic = 0; this.tCam = 2.5 + m.rand(); if (!this.cam) { this.meta = null; return; } }
+    // destino novo não refaz o caminho a cada instante: quem hesita entre dois destinos ia e voltava no mesmo lugar
+    this.tTroca = Math.max(0, (this.tTroca || 0) - dt);
+    if (!this.cam || (this.camAlvo !== alvoNo && this.tTroca <= 0) || this.tCam <= 0) {
+      const de = c.no >= 0 ? c.no : this.noDe(c.pos); this.cam = nav.path(de, alvoNo); this.camAlvo = alvoNo; this.ic = 0; this.tCam = 2.5 + m.rand(); this.tTroca = 0.45; if (!this.cam) { this.meta = null; return; }
+      // o caminho sai do nó mais próximo, que pode ter ficado para trás: começa pelo ponto do início do caminho que está mais perto, sem voltar
+      let melhor = 1e9; for (let i = 0; i < Math.min(2, this.cam.length); i++) { const q = this.cam[i]; if (Math.abs(nav.y(q) - c.pos.y) > 0.6) continue; const d2 = Math.hypot(nav.x(q) - c.pos.x, nav.z(q) - c.pos.z); if (d2 < melhor - 0.05) { melhor = d2; this.ic = i; } }
+    }
     const cam = this.cam; while (this.ic < cam.length - 1 && Math.hypot(nav.x(cam[this.ic]) - c.pos.x, nav.z(cam[this.ic]) - c.pos.z) < 0.45) this.ic++;
     // olha alguns nós à frente quando o caminho até lá está livre
-    let k = Math.min(cam.length - 1, this.ic + 4);
-    for (; k > this.ic; k--) { const n = cam[k]; if (Math.abs(nav.y(n) - c.pos.y) > 0.5) continue; _a.set(c.pos.x, c.pos.y + 0.75, c.pos.z); _b.set(nav.x(n), nav.y(n) + 0.75, nav.z(n)); if (m.world.livre(_a, _b)) { _a.y += 0.6; _b.y += 0.6; if (m.world.livre(_a, _b)) break; } }
+    // o atalho só vale se o corpo inteiro passa: além do centro (peito e cabeça), confere as duas laterais na altura do joelho,
+    // porque quina de parede, degrau e móvel baixo seguram o corpo mesmo com a linha do centro livre. Depois de um travamento, segue nó a nó por alguns segundos.
+    this.tSemAtalho = Math.max(0, (this.tSemAtalho || 0) - dt);
+    let k = Math.min(cam.length - 1, this.ic + (this.tSemAtalho > 0 ? 0 : 4));
+    for (; k > this.ic; k--) { const n = cam[k]; if (Math.abs(nav.y(n) - c.pos.y) > 0.5) continue; _a.set(c.pos.x, c.pos.y + 0.75, c.pos.z); _b.set(nav.x(n), nav.y(n) + 0.75, nav.z(n)); if (!m.world.livre(_a, _b)) continue; _a.y += 0.6; _b.y += 0.6; if (!m.world.livre(_a, _b)) continue;
+      const dx = nav.x(n) - c.pos.x, dz = nav.z(n) - c.pos.z, dd = Math.hypot(dx, dz) || 1, lx = -dz / dd * 0.34, lz = dx / dd * 0.34; let ok = true;
+      for (const s of [-1, 1]) { _a.set(c.pos.x + lx * s, c.pos.y + 0.4, c.pos.z + lz * s); _b.set(nav.x(n) + lx * s, nav.y(n) + 0.4, nav.z(n) + lz * s); if (!m.world.livre(_a, _b)) { ok = false; break; } }
+      if (ok) break; }
     const n = cam[k]; const tx = nav.x(n) - c.pos.x, tz = nav.z(n) - c.pos.z, td = Math.hypot(tx, tz);
     if (td > 0.12) { cmd.mx = tx / td; cmd.mz = tz / td; this.rumo = Math.atan2(-tx, -tz); }
     if (this.ic >= cam.length - 1 && td < 0.3) { cmd.mx = cmd.mz = 0; }
     // saiu do caminho na altura (caiu de um degrau, subiu numa rampa)? recalcula a partir de onde está
     if (Math.abs(nav.y(cam[this.ic]) - c.pos.y) > 0.75 && c.chao) { this.cam = null; }
     // travou? mede o deslocamento real; refaz o caminho e, se insistir, volta para o nó do caminho
-    if (cmd.mx || cmd.mz) { this.tPreso += dt; if (!this.pPreso) this.pPreso = c.pos.clone(); if (this.tPreso > 1.1) { if (this.pPreso.distanceTo(c.pos) < 0.45) { this.presoN = (this.presoN || 0) + 1; this.cam = null; this.lado = -this.lado; if (this.presoN >= 2) { const q = cam[Math.min(cam.length - 1, this.ic + 1)]; nav.pos(q, c.pos); c.chao = true; c.vy = 0; c.no = q; this.presoN = 0; m.presos = (m.presos || 0) + 1; (m.presoLog || (m.presoLog = [])).push([+this.pPreso.x.toFixed(1), +this.pPreso.y.toFixed(1), +this.pPreso.z.toFixed(1), +nav.x(q).toFixed(1), +nav.y(q).toFixed(1), +nav.z(q).toFixed(1)]); } } else this.presoN = 0; this.tPreso = 0; this.pPreso.copy(c.pos); } } else { this.tPreso = 0; if (this.pPreso) this.pPreso.copy(c.pos); }
+    // parado de propósito (segurando uma interação) não é travamento
+    if ((cmd.mx || cmd.mz) && !(c.inter && c.inter.prende) && !c.parado) { this.tPreso += dt; if (!this.pPreso) this.pPreso = c.pos.clone(); if (this.tPreso > 1.1) { if (this.pPreso.distanceTo(c.pos) < 0.45) { this.presoN = (this.presoN || 0) + 1; this.cam = null; this.lado = -this.lado; this.tSemAtalho = 4; if (this.presoN >= 2) { const q = cam[Math.min(cam.length - 1, this.ic + 1)]; nav.pos(q, c.pos); c.chao = true; c.vy = 0; c.no = q; this.presoN = 0; m.presos = (m.presos || 0) + 1; (m.presoLog || (m.presoLog = [])).push([+this.pPreso.x.toFixed(1), +this.pPreso.y.toFixed(1), +this.pPreso.z.toFixed(1), +nav.x(q).toFixed(1), +nav.y(q).toFixed(1), +nav.z(q).toFixed(1)]); } } else this.presoN = 0; this.tPreso = 0; this.pPreso.copy(c.pos); } } else { this.tPreso = 0; if (this.pPreso) this.pPreso.copy(c.pos); }
     if (m.t - c.ultDano < 0.25 && c.tEsquiva <= 0 && (cmd.mx || cmd.mz) && m.rand() < 0.08) cmd.esquiva = true;
   }
 

@@ -118,13 +118,13 @@ export function bracosVm(arma, cor, pose) {
     const palma = new THREE.Mesh(new THREE.BoxGeometry(0.066, 0.022, 0.09), luva); palma.position.set(c.x, c.y - 0.013, c.z); q.add(palma); const dorso = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.008, 0.06), luva2); dorso.position.set(c.x, c.y - 0.027, c.z + 0.005); q.add(dorso);
     for (let i = 0; i < 4; i++) { const z = c.z - 0.034 + i * 0.021; tubo(new THREE.Vector3(c.x + 0.03, c.y - 0.012, z), new THREE.Vector3(c.x + 0.034, c.y + 0.03, z), 0.0095, 0.0085, luva, 8); bola(new THREE.Vector3(c.x + 0.034, c.y + 0.03, z), 0.0088, luva2); }
     tubo(new THREE.Vector3(c.x - 0.03, c.y - 0.012, c.z + 0.02), new THREE.Vector3(c.x - 0.034, c.y + 0.03, c.z - 0.012), 0.0105, 0.009, luva, 8); bola(new THREE.Vector3(c.x - 0.034, c.y + 0.03, c.z - 0.012), 0.0095, luva2);
-    tubo(pul, new THREE.Vector3(c.x - 0.026, c.y - 0.014, c.z + 0.02), 0.031, 0.03, luva, 10); bola(new THREE.Vector3(c.x - 0.03, c.y - 0.012, c.z + 0.005), 0.03, luva, [0.8, 0.7, 1.5]);
+    tubo(pul, new THREE.Vector3(c.x - 0.012, c.y - 0.016, c.z + 0.035), 0.031, 0.03, luva, 10); bola(new THREE.Vector3(c.x - 0.02, c.y - 0.014, c.z + 0.02), 0.03, luva, [0.9, 0.7, 1.4]);
   };
   const fora = !pose; const punhoE = pg.punhoE && (!fora || pg.pistola); const d = V(pg.d), e = V(fora ? pg.e3 : pg.e); const daCam = (x, y, z) => new THREE.Vector3(x - pose[0], y - pose[1], z - pose[2]).applyAxisAngle(cima, -pose[3]).divideScalar(pose[4]); // ponto dado em relação ao olho do jogador
   // direita: cabo inclinado para trás; pulso atrás e abaixo, cotovelo embaixo à direita, fora da tela
   { const eixo = pg.pistola ? new THREE.Vector3(0, 1, -0.42) : new THREE.Vector3(0, 1, -0.31); const pul = d.clone().add(new THREE.Vector3(0.012, -0.03, 0.085)); fechada(d, eixo, 1, pul); if (!fora) braco(daCam(0.5, -0.5, -0.02), pul); arma.pulsoD = pul; }
-  // esquerda: vem de baixo, do lado esquerdo
-  { const pul = punhoE ? e.clone().add(new THREE.Vector3(-0.075, -0.02, 0.05)) : e.clone().add(new THREE.Vector3(-0.085, -0.03, 0.055)); if (punhoE) fechada(e, new THREE.Vector3(0, 1, pg.pistola ? -0.42 : 0.12), -1, pul); else concha(e, pul); if (!fora) braco(daCam(-0.17, -0.37, -0.47), pul); arma.pulsoE = pul; }
+  // esquerda: na visão do jogador o pulso fica atrás da mão (o braço sai do próprio corpo e vai para a frente); visto de fora, vem do lado esquerdo
+  { const pul = fora ? (punhoE ? e.clone().add(new THREE.Vector3(-0.075, -0.02, 0.05)) : e.clone().add(new THREE.Vector3(-0.085, -0.03, 0.055))) : (punhoE ? e.clone().add(new THREE.Vector3(-0.03, -0.035, 0.085)) : e.clone().add(new THREE.Vector3(-0.04, -0.045, 0.1))); if (punhoE) fechada(e, new THREE.Vector3(0, 1, pg.pistola ? -0.42 : 0.12), -1, pul); else concha(e, pul); if (!fora) braco(daCam(-0.13, -0.43, -0.25), pul); arma.pulsoE = pul; }
   arma.g.add(q); arma.bracos = q; return q;
 }
 
