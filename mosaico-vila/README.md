@@ -2,6 +2,12 @@
 
 # Mosaico Vila · Uma vila, cinco anos, uma regra para votar
 
+## Salas e inatividade
+
+Cada edição guarda as novas partidas em uma coleção própria do projeto Firebase `mosaico-vila`. A Vila usa `salas-vila` e a Vila Ética usa `salas-vila-etica`. As duas consultam `config/mestres.emails`. Um código da coleção anterior `salas` continua válido apenas para o jogo de origem.
+
+Ao entrar como mestre, o aplicativo verifica as salas da sua conta nesta edição. Só remove a sala e os registros vinculados se passarem mais de 60 minutos sem atividade. O painel aberto envia um sinal a cada cinco minutos. A verificação também considera as ações e os sinais dos participantes e do telão. Se o processo for interrompido, o próximo acesso retoma a limpeza. Não há tarefa agendada.
+
 ## Identidade editorial — 14/12/2026
 
 **Studio Dragon Games · Universo MOSAICO** · Ética Interativa. Criação e Desenvolvimento: Prof. Mário César Nascimento, PhD. Identidade de família; esta identificação não altera a autoria ou as permissões previamente registradas.

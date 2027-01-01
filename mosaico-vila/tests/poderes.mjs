@@ -142,7 +142,8 @@ console.log("# painel do professor, celular e telão");
   const l = novoLocal(); renderAluno(j.st, "a1", l); j.dispatch({ t: "fase", dir: 1 });
   ok(renderAluno(j.st, "a1", l).includes("fase-aviso"), "celular: aviso de mudança de etapa");
   const e = nova(4);
-  ok(renderAluno(e.st, "a1", Object.assign(novoLocal(), { manual: false })).includes("Você vai representar uma família"), "entrada: deixa claro o papel");
+  const entrada = renderAluno(e.st, "a1", Object.assign(novoLocal(), { manual: false }));
+  ok(entrada.includes("Seu papel") && entrada.includes("Uma família do Mosaico Vila"), "entrada: deixa claro o papel");
   ok(renderProfessor(e.st).includes("Na sala"), "entrada: lista de quem está na sala");
   ok(renderTelao(j.st).length > 100, "telão renderiza");
 }

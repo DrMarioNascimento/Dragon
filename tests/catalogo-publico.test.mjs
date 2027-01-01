@@ -16,7 +16,7 @@ test('Dragon Arena e Eita estão abertos e os seis jogos protegidos continuam id
 });
 test('Mosaico Vila tem capa própria, entrada e convite de teste separados',()=>{
  const card=html.match(/<article[^>]*id="mosaico-vila"[^>]*>[\s\S]*?<\/article>/)[0];
- assert.match(card,/src="brand\/jogos\/mosaico-vila-capa\.webp"/);
+ assert.match(card,/src="brand\/jogos\/mosaico-vila-capa\.webp(?:\?v=[a-z0-9-]+)?"/);
  assert.match(card,/class="btn btn-ouro" href="mosaico-vila\/"/);
  assert.match(card,/class="quero-testar" href="mailto:[^"]*Mosaico%20Vila"/);
  assert.doesNotMatch(card,/class="versoes-card"/);
