@@ -1,11 +1,13 @@
 // Desenho da partida: cenário, personagens, lançador em primeira pessoa, pulsos e marcadores de missão.
 import * as THREE from 'three';
-import { criaArma, POSE, retratos } from './armas.js';
+import { criaArma, bracosVm, POSE, retratos } from './armas.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { C, VER } from './config.js';
 
 const _v = new THREE.Vector3(), _q = new THREE.Quaternion();
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _t = new THREE.Vector3(), _u = new THREE.Vector3(), _w = new THREE.Vector3(), _e = new THREE.Vector3(), _p1 = new THREE.Vector3(), _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _pq = new THREE.Quaternion();
+const ARMA3 = { x: 0.12, y: 1.29, z: -0.26, giro: 0.1 }; // onde a arma fica em terceira pessoa, em relação aos pés (coronha no ombro direito)
 const lerpAng = (a, b, t) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * t; };
 
 function rotulo(texto, cor = '#ffffff', fundo = 'rgba(8,16,32,.72)', tam = 44) {
@@ -108,14 +110,13 @@ export class Cena {
 
   retratosArmas(cor, w = 360, h = 150) { const k = cor + w; if (!this._ret || this._retCor !== k) { this._ret = retratos(cor, w, h); this._retCor = k; } return this._ret; }
   // arma em primeira pessoa; pode ser trocada no meio da partida pelos ajustes (a cor é sempre a da equipe)
-  fazVm(cor) { if (this.vm) { this.cam.remove(this.vm.g); this.vm = null; } if (this.vmLuz) { this.cam.remove(this.vmLuz); this.vmLuz = null; } const tp = POSE[this.armaTipo] ? this.armaTipo : 'fuzil', ps = POSE[tp]; this.vm = criaArma(tp, cor); this.vm.tipo = tp; this.vm.cor = new THREE.Color(cor); this.vm.g.position.set(ps[0], ps[1], ps[2]); this.vm.g.rotation.y = ps[3]; this.vm.g.scale.setScalar(ps[4]); this.vm.base = this.vm.g.position.clone(); this.vm.recuo = 0; this.cam.add(this.vm.g); const l = new THREE.PointLight(cor, tp === 'estelar' ? 0.3 : 0.12, 2); l.position.set(0.2, -0.1, -0.5); this.cam.add(l); this.vmLuz = l; }
+  fazVm(cor) { if (this.vm) { this.cam.remove(this.vm.g); this.vm = null; } if (this.vmLuz) { this.cam.remove(this.vmLuz); this.vmLuz = null; } const tp = POSE[this.armaTipo] ? this.armaTipo : 'fuzil', ps = POSE[tp]; this.vm = criaArma(tp, cor); bracosVm(this.vm, cor, ps); this.vm.tipo = tp; this.vm.cor = new THREE.Color(cor); this.vm.g.position.set(ps[0], ps[1], ps[2]); this.vm.g.rotation.y = ps[3]; this.vm.g.scale.setScalar(ps[4]); this.vm.base = this.vm.g.position.clone(); this.vm.recuo = 0; this.cam.add(this.vm.g); const l = new THREE.PointLight(cor, tp === 'estelar' ? 0.3 : 0.12, 2); l.position.set(0.2, -0.1, -0.5); this.cam.add(l); this.vmLuz = l; }
   trocaArma() { const m = this.m; if (!m || !m.humano || !this.vm) return; const tp = POSE[this.armaTipo] ? this.armaTipo : 'fuzil'; if (tp !== this.vm.tipo) this.fazVm(m.equipes[m.humano.time].cor); }
   preparaPartida(m) {
     this.limpaPartida(); this.m = m; const hum = m.humano;
     this.bonecos = m.ch.map((c) => {
-      const eq = m.equipes[c.time]; const b = this.criaBoneco(eq.cor); b.c = c; b.arma = criaArma(c === hum ? (this.armaTipo || 'fuzil') : 'fuzil', eq.cor); b.arma.g.scale.setScalar(0.9);
-      const mao = b.obj.getObjectByName('mixamorigRightHand') || b.obj.getObjectByName('mixamorig:RightHand');
-      b.pivo.add(b.arma.g); b.arma.g.position.set(0.2, 1.14, -0.32);
+      const eq = m.equipes[c.time]; const b = this.criaBoneco(eq.cor); b.c = c; b.cor = eq.cor; b.arma = criaArma(c === hum ? (this.armaTipo || 'fuzil') : 'fuzil', eq.cor); b.arma.g.scale.setScalar(0.9);
+      b.pivo.add(b.arma.g); b.arma.g.position.set(ARMA3.x, ARMA3.y, ARMA3.z); this.preparaPega(b);
       if (hum && c.time === hum.time && c !== hum) { b.nome = rotulo(c.nome, eq.cor); b.nome.scale.multiplyScalar(0.45); b.nome.position.y = 1.98; b.grupo.add(b.nome); }
       if (c === hum) b.grupo.visible = false;
       return b;
@@ -123,6 +124,34 @@ export class Cena {
     // lançador em primeira pessoa
     if (hum) this.fazVm(m.equipes[hum.time].cor);
     this.objetosDeMissao();
+  }
+// a arma em terceira pessoa acompanha o peito e os dois braços são levados até ela (punho e apoio da frente)
+  preparaPega(b) {
+    const osso = (n) => b.obj.getObjectByName('mixamorig' + n) || b.obj.getObjectByName('mixamorig:' + n); const pg = b.arma.pega;
+    const lado = (L) => ({ sup: osso(L + 'Arm'), ant: osso(L + 'ForeArm'), mao: osso(L + 'Hand') });
+    bracosVm(b.arma, b.cor); const em = (v) => { const o = new THREE.Object3D(); o.position.copy(v); b.arma.g.add(o); return o; };
+    b.pega = { peito: osso('Spine2'), D: lado('Right'), E: lado('Left'), pulsoD: em(b.arma.pulsoD), pulsoE: em(b.arma.pulsoE), y0: null };
+    if (!b.pega.D.sup || !b.pega.E.sup || !b.pega.peito) b.pega = null;
+  }
+  empunha(b) {
+    const P = b.pega; if (!P) return; const g = b.arma.g; b.grupo.updateMatrixWorld(true);
+    // a arma sobe e desce com o peito (passada e corrida) em vez de ficar parada no ar
+    _a.setFromMatrixPosition(P.peito.matrixWorld); b.pivo.worldToLocal(_a); if (P.y0 === null) P.y0 = _a.y; g.position.set(ARMA3.x + _a.x * 0.6, ARMA3.y + (_a.y - P.y0), ARMA3.z + _a.z * 0.6); g.updateMatrixWorld(true);
+    _pq.setFromRotationMatrix(b.pivo.matrixWorld);
+    // as mãos do personagem somem no pulso: quem segura a arma são as luvas presas nela
+    P.D.mao.scale.setScalar(0.001); P.E.mao.scale.setScalar(0.001);
+    this.ik(P.D, P.pulsoD, _p1.set(0.55, -1, 0.25).applyQuaternion(_pq)); this.ik(P.E, P.pulsoE, _p1.set(-0.45, -1, 0.1).applyQuaternion(_pq));
+  }
+  // braço de dois ossos: dobra o cotovelo para a distância certa, aponta o braço para o alvo, vira o cotovelo para baixo e alinha a mão com o cabo
+  ik(L, alvoPulso, polo) {
+    const gira = (o, q) => { o.parent.getWorldQuaternion(_q1); o.getWorldQuaternion(_q2); o.quaternion.copy(_q1.invert()).multiply(q).multiply(_q2); o.updateWorldMatrix(false, true); };
+    _t.setFromMatrixPosition(alvoPulso.matrixWorld); _a.setFromMatrixPosition(L.sup.matrixWorld); _b.setFromMatrixPosition(L.ant.matrixWorld); _c.setFromMatrixPosition(L.mao.matrixWorld);
+    const la = _a.distanceTo(_b), lb = _b.distanceTo(_c); L.alc = la + lb; const d = Math.min(la + lb - 0.004, Math.max(Math.abs(la - lb) + 0.02, _a.distanceTo(_t)));
+    _u.copy(_a).sub(_b).normalize(); _w.copy(_c).sub(_b).normalize(); const atual = Math.acos(Math.min(1, Math.max(-1, _u.dot(_w)))), quer = Math.acos(Math.min(1, Math.max(-1, (la * la + lb * lb - d * d) / (2 * la * lb))));
+    _e.crossVectors(_u, _w); if (_e.lengthSq() < 1e-6) _e.crossVectors(_u, polo); _e.normalize(); gira(L.ant, _q3.setFromAxisAngle(_e, quer - atual));
+    _c.setFromMatrixPosition(L.mao.matrixWorld); _u.copy(_c).sub(_a).normalize(); _w.copy(_t).sub(_a).normalize(); gira(L.sup, _q3.setFromUnitVectors(_u, _w));
+    _b.setFromMatrixPosition(L.ant.matrixWorld); _u.copy(_b).sub(_a); _u.addScaledVector(_w, -_u.dot(_w)); _e.copy(polo).addScaledVector(_w, -polo.dot(_w));
+    if (_u.lengthSq() > 1e-6 && _e.lengthSq() > 1e-6) { _u.normalize(); _e.normalize(); let ang = Math.acos(Math.min(1, Math.max(-1, _u.dot(_e)))); _c.crossVectors(_u, _e); if (_c.dot(_w) < 0) ang = -ang; gira(L.sup, _q3.setFromAxisAngle(_w, ang)); }
   }
   limpaPartida() {
     for (const b of this.bonecos) this.cena.remove(b.grupo); this.bonecos = [];
@@ -162,11 +191,11 @@ export class Cena {
       const c = b.c; const vivo = c.estado === 'ativo' || c.estado === 'caido'; const proprio = c === hum && visao.primeira;
       b.grupo.visible = vivo && !proprio; if (!b.grupo.visible) continue;
       b.grupo.position.lerp(c.pos, Math.min(1, dt * 18)); if (b.grupo.position.distanceToSquared(c.pos) > 9) b.grupo.position.copy(c.pos);
-      b.yaw = lerpAng(b.yaw, c.yaw, Math.min(1, dt * 12)); b.pivo.rotation.y = b.yaw; b.arma.g.visible = c.estado === 'ativo' && !(c.carrega && c.carrega.tipo === 'transporte'); b.arma.g.rotation.x = c.pitch;
+      b.yaw = lerpAng(b.yaw, c.yaw, Math.min(1, dt * 12)); b.pivo.rotation.y = b.yaw; b.arma.g.visible = c.estado === 'ativo' && !(c.carrega && c.carrega.tipo === 'transporte'); b.arma.g.rotation.order = 'YXZ'; b.arma.g.rotation.y = ARMA3.giro; b.arma.g.rotation.x = c.pitch;
       const v = Math.hypot(c.vel.x, c.vel.z); const caido = c.estado === 'caido';
       if (caido !== b.deitado) { b.deitado = caido; const L = b.acts.Lie_Down_Hands_Spread; if (L) { if (caido) { L.reset().play(); L.weight = 1; b.acts.Running.weight = 0; b.acts.Walking.weight = 0; } else { L.stop(); } } }
       if (!caido) { const corre = Math.min(1, v / C.SPEED); b.acts.Running.weight = corre; b.acts.Walking.weight = 1 - corre; b.acts.Walking.timeScale = v < 0.2 ? 0.02 : 1; b.acts.Running.timeScale = 1.05; }
-      b.mixer.update(dt);
+      b.mixer.update(dt); if (b.arma.g.visible && !caido) this.empunha(b); else if (b.pega) { b.pega.D.mao.scale.setScalar(1); b.pega.E.mao.scale.setScalar(1); }
       b.obj.traverse((o) => { if (o.isMesh && o.material.emissive) { const prot = c.prot > 0 ? 0.6 + 0.4 * Math.sin(this.relogio * 18) : 0; const u = o.material.userData; if (u.ei === undefined) o.material.emissiveIntensity = 1 + prot * 4; else if (u.ei >= 0) o.material.emissiveIntensity = u.ei + prot * u.pisca; } });
       if (b.nome) b.nome.visible = (c.estado === 'ativo' || caido) && this.cam.position.distanceToSquared(b.grupo.position) > 6;
     }

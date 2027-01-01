@@ -37,3 +37,9 @@ Documento de projeto, não vai para o jogador.
 - Cooperativo, competitivo e sala por código.
 - Arte definitiva: `MODELOS-E-ICONES.md`.
 - Decisões do autor: `GDD-1.3-PRIMEIRA-PESSOA.md`, no fim.
+
+## 1/jan/2027 · mãos na arma (0.8.3)
+
+- Vista de fora: a arma deixou de flutuar. Ela acompanha o peito e os dois braços são levados até ela a cada quadro (punho e apoio da frente), andando, correndo e mirando para cima ou para baixo. O modelo não tem ossos de dedos: a mão rígida some no pulso e quem segura são luvas presas na arma.
+- Visão do jogador: antebraço esquerdo com faixa da equipe e luva no apoio da frente; luva direita no punho. No Pulsar estelar as mãos ficam abaixo da borda da tela.
+- Conferência: `node tools/maos.mjs` (fotos em `debug/`) e `node tools/fumaca.mjs`.

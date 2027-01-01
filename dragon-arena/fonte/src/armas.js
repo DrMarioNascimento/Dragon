@@ -53,7 +53,9 @@ function tatica(cor, tipo) {
   if (tipo === 'carabina') { cl(0.016, 0.016, 0.16, preto, 0, 0.088, -0.04, 16); cl(0.022, 0.018, 0.05, preto, 0, 0.088, -0.14, 16); cl(0.019, 0.016, 0.035, preto, 0, 0.088, 0.055, 16); cl(0.0195, 0.0195, 0.003, vidro, 0, 0.088, -0.166, 16); cl(0.0165, 0.0165, 0.003, vidro, 0, 0.088, 0.074, 16); for (const z of [-0.085, 0.01]) cx(0.014, 0.024, 0.014, aco, 0, 0.066, z); cl(0.007, 0.007, 0.016, aco, 0, 0.108, -0.04, 8).rotation.x = 0; }
   // três luzes de carga, no alto da culatra, viradas para o jogador
   const cargas = []; for (let i = 0; i < 3; i++) { const c = new THREE.Mesh(new THREE.BoxGeometry(0.009, 0.005, 0.02), luz.clone()); c.position.set(-0.0145, 0.05, D.rec / 2 - 0.02 - i * 0.028); c.rotation.z = 0.5; g.add(c); cargas.push(c); }
-  return { g, nucleo, cargas, boca, zb };
+  // onde as mãos seguram: d = punho (mão direita), e = apoio da frente (mão esquerda), e2 = apoio mais perto do corpo, se o braço não alcançar
+  const pega = { d: [0, -0.079, zGat + 0.068], e: tipo === 'fuzil' ? [0, -0.066, zg - 0.02] : [0, -0.034, zg + (tipo === 'carabina' ? 0.06 : 0)], e3: [0, -0.034, -D.rec / 2 - 0.04] , punhoE: tipo === 'fuzil' };
+  return { g, nucleo, cargas, boca, zb, pega };
 }
 
 // "pulsar estelar": pistola de raios em estilo retrô de desenho animado. Corpo arredondado na cor da equipe, colar e barbatana em azul-marinho,
@@ -85,7 +87,45 @@ function estelar(cor) {
     const s2 = new THREE.Shape(); s2.moveTo(0.018, -0.108); s2.lineTo(0.074, -0.096); s2.lineTo(0.078, -0.108); s2.lineTo(0.02, -0.122); s2.closePath(); const sola = new THREE.Mesh(new THREE.ExtrudeGeometry(s2, { depth: 0.026, bevelEnabled: true, bevelSize: 0.003, bevelThickness: 0.003, bevelSegments: 2 }), marinho); sola.rotation.y = -Math.PI / 2; sola.position.set(0.013, -0.036, 0.03); g.add(sola); }
   const guarda = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.0035, 8, 20, Math.PI), marinho); guarda.position.set(0, -0.046, 0.012); guarda.rotation.set(Math.PI, Math.PI / 2, 0); g.add(guarda);
   const gat = new THREE.Mesh(new THREE.ConeGeometry(0.004, 0.022, 8), claraM); gat.position.set(0, -0.056, 0.016); gat.rotation.x = Math.PI - 0.3; g.add(gat);
-  return { g, nucleo, cargas, boca, estelar: true, corCarga: 0xfff3b0 };
+  return { g, nucleo, cargas, boca, estelar: true, corCarga: 0xfff3b0, pega: { d: [0, -0.092, 0.062], e: [-0.012, -0.118, 0.07], e3: [-0.012, -0.118, 0.07], punhoE: true, pistola: true } };
+}
+
+// Braços e mãos da visão em primeira pessoa: antebraço, faixa da equipe no pulso e luva fechada no punho e no apoio da frente.
+// Entram no grupo da arma (acompanham o recuo e o balanço). As medidas estão no espaço da arma, que aponta para -Z.
+// pose = onde a arma fica na tela (primeira pessoa: faz mãos e antebraços). Sem pose, faz só as mãos, para os personagens vistos de fora,
+// com o apoio da frente mais perto do corpo, e devolve onde cada pulso deve chegar.
+export function bracosVm(arma, cor, pose) {
+  const M = (o) => new THREE.MeshStandardMaterial(o); const q = new THREE.Group(); const pg = arma.pega;
+  const pele = M({ color: 0x74492f, roughness: 0.78, metalness: 0.02 }), luva = M({ color: 0x1d2026, roughness: 0.7, metalness: 0.12 }), luva2 = M({ color: 0x343a44, roughness: 0.6, metalness: 0.2 }), faixa = M({ color: cor, emissive: cor, emissiveIntensity: 0.35, roughness: 0.5 });
+  const V = (a) => new THREE.Vector3(a[0], a[1], a[2]); const cima = new THREE.Vector3(0, 1, 0);
+  const tubo = (a, b, r1, r2, m, seg = 14) => { const d = b.clone().sub(a), o = new THREE.Mesh(new THREE.CylinderGeometry(r2, r1, d.length(), seg), m); o.position.copy(a).addScaledVector(d, 0.5); o.quaternion.setFromUnitVectors(cima, d.clone().normalize()); q.add(o); return o; };
+  const bola = (p, r, m, e) => { const o = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), m); o.position.copy(p); if (e) o.scale.set(e[0], e[1], e[2]); q.add(o); return o; };
+  // antebraço do cotovelo (fora da tela) até o pulso, com faixa da equipe e punho da luva
+  const braco = (cot, pul) => { const d = pul.clone().sub(cot).normalize(); const meio = cot.clone().lerp(pul, 0.42), l2 = meio.distanceTo(pul); const em = (t) => pul.clone().addScaledVector(d, -t), raio = (t) => 0.031 + Math.min(1, t / l2) * 0.019; const anel = (t1, t2, m, folga) => tubo(em(t1), em(t2), raio(t1) + folga, raio(t2) + folga, m, 18);
+    tubo(cot, meio, 0.047, 0.05, pele, 18); tubo(meio, pul, 0.05, 0.031, pele, 18); bola(meio, 0.05, pele); bola(cot, 0.047, pele); anel(0.045, -0.012, luva2, 0.004); anel(0.075, 0.045, faixa, 0.0045); anel(0.135, 0.095, luva, 0.004); anel(0.124, 0.106, luva2, 0.0065); };
+  // mão fechada em volta de um cabo: c = centro do cabo, eixo = direção do cabo (de baixo para cima), lado = +1 mão direita, -1 esquerda
+  const fechada = (c, eixo, lado, pul) => {
+    const up = eixo.clone().normalize(); const tras = pul.clone().sub(c); tras.addScaledVector(up, -tras.dot(up)).normalize(); const fora = new THREE.Vector3().crossVectors(up, tras).multiplyScalar(lado).normalize();
+    // palma atrás do cabo, dorso com placa, quatro dedos dando a volta pela frente e polegar por dentro
+    const palma = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.074, 0.03), luva); palma.position.copy(c).addScaledVector(tras, 0.028); const mx = new THREE.Matrix4().makeBasis(fora, up, tras); palma.quaternion.setFromRotationMatrix(mx); q.add(palma);
+    const dorso = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.05, 0.008), luva2); dorso.position.copy(c).addScaledVector(tras, 0.046).addScaledVector(up, 0.004); dorso.quaternion.copy(palma.quaternion); q.add(dorso);
+    for (let i = 0; i < 4; i++) { const h = 0.027 - i * 0.018; const base = c.clone().addScaledVector(up, h); const p1 = base.clone().addScaledVector(fora, 0.03).addScaledVector(tras, 0.02), p2 = base.clone().addScaledVector(fora, 0.032).addScaledVector(tras, -0.024), p3 = base.clone().addScaledVector(fora, -0.012).addScaledVector(tras, -0.034); tubo(p1, p2, 0.0095, 0.009, luva, 8); tubo(p2, p3, 0.009, 0.0085, luva, 8); bola(p2, 0.0098, luva2); bola(p3, 0.0088, luva); }
+    const t1 = c.clone().addScaledVector(up, 0.03).addScaledVector(fora, -0.03).addScaledVector(tras, 0.022), t2 = c.clone().addScaledVector(up, 0.038).addScaledVector(fora, -0.032).addScaledVector(tras, -0.03); tubo(t1, t2, 0.0105, 0.009, luva, 8); bola(t2, 0.0095, luva); bola(t1, 0.011, luva2);
+    tubo(pul, c.clone().addScaledVector(tras, 0.03), 0.031, 0.03, luva, 10);
+  };
+  // mão aberta por baixo do guarda-mão: palma em concha, dedos subindo pelo lado de lá e polegar pelo lado de cá
+  const concha = (c, pul) => {
+    const palma = new THREE.Mesh(new THREE.BoxGeometry(0.066, 0.022, 0.09), luva); palma.position.set(c.x, c.y - 0.013, c.z); q.add(palma); const dorso = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.008, 0.06), luva2); dorso.position.set(c.x, c.y - 0.027, c.z + 0.005); q.add(dorso);
+    for (let i = 0; i < 4; i++) { const z = c.z - 0.034 + i * 0.021; tubo(new THREE.Vector3(c.x + 0.03, c.y - 0.012, z), new THREE.Vector3(c.x + 0.034, c.y + 0.03, z), 0.0095, 0.0085, luva, 8); bola(new THREE.Vector3(c.x + 0.034, c.y + 0.03, z), 0.0088, luva2); }
+    tubo(new THREE.Vector3(c.x - 0.03, c.y - 0.012, c.z + 0.02), new THREE.Vector3(c.x - 0.034, c.y + 0.03, c.z - 0.012), 0.0105, 0.009, luva, 8); bola(new THREE.Vector3(c.x - 0.034, c.y + 0.03, c.z - 0.012), 0.0095, luva2);
+    tubo(pul, new THREE.Vector3(c.x - 0.026, c.y - 0.014, c.z + 0.02), 0.031, 0.03, luva, 10); bola(new THREE.Vector3(c.x - 0.03, c.y - 0.012, c.z + 0.005), 0.03, luva, [0.8, 0.7, 1.5]);
+  };
+  const fora = !pose; const punhoE = pg.punhoE && (!fora || pg.pistola); const d = V(pg.d), e = V(fora ? pg.e3 : pg.e); const daCam = (x, y, z) => new THREE.Vector3(x - pose[0], y - pose[1], z - pose[2]).applyAxisAngle(cima, -pose[3]).divideScalar(pose[4]); // ponto dado em relação ao olho do jogador
+  // direita: cabo inclinado para trás; pulso atrás e abaixo, cotovelo embaixo à direita, fora da tela
+  { const eixo = pg.pistola ? new THREE.Vector3(0, 1, -0.42) : new THREE.Vector3(0, 1, -0.31); const pul = d.clone().add(new THREE.Vector3(0.012, -0.03, 0.085)); fechada(d, eixo, 1, pul); if (!fora) braco(daCam(0.5, -0.5, -0.02), pul); arma.pulsoD = pul; }
+  // esquerda: vem de baixo, do lado esquerdo
+  { const pul = punhoE ? e.clone().add(new THREE.Vector3(-0.075, -0.02, 0.05)) : e.clone().add(new THREE.Vector3(-0.085, -0.03, 0.055)); if (punhoE) fechada(e, new THREE.Vector3(0, 1, pg.pistola ? -0.42 : 0.12), -1, pul); else concha(e, pul); if (!fora) braco(daCam(-0.17, -0.37, -0.47), pul); arma.pulsoE = pul; }
+  arma.g.add(q); arma.bracos = q; return q;
 }
 
 export function criaArma(tipo, cor) { return tipo === 'estelar' ? estelar(cor) : tatica(cor, ['fuzil', 'compacta', 'carabina'].includes(tipo) ? tipo : 'fuzil'); }
