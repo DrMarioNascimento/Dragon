@@ -1,0 +1,76 @@
+/* A identificação se desmonta ao entrar. O jogo volta a usar as cores da família. */
+body.so-aluno:has(.identidade) {
+  min-height: 100svh;
+  background: radial-gradient(ellipse at 50% 0, #193e45, #0a1b25 65%);
+}
+.identidade {
+  --menta: #5ed6c9;
+  --borda: #41626d;
+  box-sizing: border-box;
+  margin: 0 auto;
+  max-width: 452px;
+  padding: max(10px, env(safe-area-inset-top)) 14px 15px;
+  color: #edf7f5;
+  font: 600 14px/1.4 var(--font);
+}
+.identidade header, .id-sala {display:flex; align-items:center; gap:10px}
+.identidade h1 {margin:0; font-size:21px; letter-spacing:-.035em}
+.identidade header img.ico3 {width:40px; height:40px}
+.identidade header a, .identidade #trocar-sala {
+  font: inherit; font-size:13px; color:var(--menta); margin-left:auto; min-height:44px;
+  display:flex; align-items:center; border:0; padding:0 4px; background:none;
+  text-decoration:underline; text-underline-offset:3px;
+}
+.identidade #trocar-sala[hidden] {display:none}
+.identidade button {cursor:pointer; touch-action:manipulation}
+.identidade :focus-visible {outline:3px solid #ffdb8b; outline-offset:2px}
+.identidade fieldset {border:0; min-width:0; padding:0; margin:0}
+.id-sala {margin:6px 0 12px; padding:3px 10px; background:#06161e8c; border:1px solid var(--borda); border-radius:12px}
+.id-sala label {font-size:13px; white-space:nowrap; color:#c0dadb}
+.id-sala #cod {
+  text-transform:uppercase; text-align:center; font:700 19px var(--mono);
+  letter-spacing:.12em; color:var(--menta); background:#071720; min-width:0;
+  min-height:44px; border:1px solid var(--borda); border-radius:9px; flex:1;
+}
+.id-sala #cod[readonly] {border-color:transparent; background:none; padding:0}
+.identidade #nome {margin-top:5px; background:#071720; border-color:var(--borda); font-size:16px}
+.identidade #nome::placeholder {color:#98b5bb; font-weight:400; font-size:14px}
+.identidade p {line-height:1.4; margin:12px 0 6px}
+.identidade #id-aviso {font-size:12px; margin:5px 0; color:#bcd3d9; font-weight:400}
+.id-opcoes {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px}
+.identidade .figs-grade {grid-template-columns: repeat(auto-fit,minmax(44px,1fr)); gap:6px 5px}
+.id-opcoes button, .identidade .fig {
+  display:grid; place-items:center; position:relative;
+  min-height:44px; min-width:44px; width:100%; aspect-ratio:auto; padding:0; border-radius:10px;
+  background:linear-gradient(#294957,#102b38); border:1px solid var(--borda);
+  box-shadow:inset 0 1px 0 #ffffff30,0 3px 0 #061219; color:inherit;
+}
+.id-opcoes button {font:600 13px var(--font)}
+.identidade .fig {font-size:24px}
+.identidade [role=radio].on {
+  color:white; border-color:#82f6e6; background:linear-gradient(#226c67,#12413e);
+  box-shadow:inset 0 0 0 1px var(--menta), 0 2px 0 #072421;
+}
+.identidade [role=radio].on::after {
+  content:"✓"; position:absolute; top:-4px; right:-3px; width:15px; height:15px;
+  border-radius:50%; background:var(--menta); color:#05242c; font:900 11px/15px system-ui;
+}
+.identidade #ir {
+  --c:#18605c; --c2:#062627;
+  margin-top:17px; background:linear-gradient(#327e77,#14514d);
+  border:1px solid var(--menta); border-radius:12px; font-size:16px;
+}
+.identidade #erro {color:#ffabb1}
+.identidade:has(#ir:disabled) #erro {color:var(--menta)}
+@media (max-width:359px) {
+  .identidade {padding-inline:10px}
+  .id-sala {gap:4px; padding-inline:6px}
+  .id-sala label, .id-opcoes button {font-size:12px}
+  .id-sala #cod {font-size:17px}
+}
+@media (max-height:760px) {
+  .identidade {padding-block: max(4px, env(safe-area-inset-top)) 10px}
+  .id-sala {margin:3px 0 7px}
+  .identidade p {margin:8px 0 4px}
+  .identidade #ir {margin-top:12px}
+}

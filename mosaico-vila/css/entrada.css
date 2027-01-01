@@ -1,0 +1,193 @@
+/* Abertura e preparo. O jogo conserva os estilos próprios da vila. */
+.abertura-vila, .pre-vila {
+  --noite:#091b24; --mar:#60ddd0; --giz:#fff9e9; --nevoa:#b5cbd2; --ouro:#ffd578;
+  background:radial-gradient(ellipse at 50% 18%, #184140 0%, transparent 69%),var(--noite);
+  color:var(--giz); font: 400 16px/1.45 Sora,system-ui,sans-serif;
+  margin:0; min-height:100vh; min-height:100svh;
+  display:flex;flex-direction:column;
+  -webkit-font-smoothing:antialiased; color-scheme:dark;
+}
+.abertura-vila *, .pre-vila *{box-sizing:border-box}
+.abertura-vila :where(h1,h2,p),.pre-vila p{margin:0}
+.abertura-vila :focus-visible, .pre-vila :focus-visible{outline:3px solid var(--ouro);outline-offset:3px}
+.portico{
+  width:min(100%,510px);margin:auto; padding: max(14px,env(safe-area-inset-top)) 18px 0;
+}
+.capa-vila{position:relative;isolation:isolate;text-align:center;}
+.capa-vila img{
+  width:100%;display:block;object-fit:cover;object-position:50% 46%;height:clamp(155px,34svh,326px);
+  border-radius:22px;box-shadow:0 14px 36px #0004;
+}
+.capa-vila::before{content:"";position:absolute;inset:0 0 auto;background:linear-gradient(transparent 54%,#041824d9 97%);height:clamp(155px,34svh,326px);border-radius:22px;box-shadow:inset 0 0 0 1px #ffefbc30}
+.nome-vila{position:relative;margin-top:-2.35rem}
+.nome-vila h1{
+  font:700 clamp(33px,9.5vw,49px)/1.12 Georgia,serif;font-variant:small-caps;letter-spacing:.018em;
+  text-shadow:0 2px 3px #031219,0 4px 16px #04101c;
+}
+.nome-vila h1 span{color:var(--ouro)}
+.nome-vila p{margin-top:5px;color:#d7e6df;font:italic clamp(16px,4.5vw,19px)/1.35 Georgia,serif}
+.portas{margin:clamp(20px,4svh,36px) auto 0;max-width:410px;text-align:center}
+#participar label{display:block;font-size:clamp(17px,4.8vw,21px);font-weight:700;margin-bottom:10px}
+.codigo-linha{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(105px,1fr);gap:10px}
+.abertura-vila #cod{
+  min-width:0;min-height:54px;border-radius:13px;background:#04131e;border:1px solid #68899a;
+  color:var(--giz);text-align:center;font:700 clamp(18px,5.6vw,24px)/1 "JetBrains Mono",monospace;
+  letter-spacing:.16em; padding-left:.16em;text-transform:uppercase;box-shadow:inset 0 3px 8px #0006;
+}
+#cod::placeholder{color:#88a1aa;font-weight:500}
+#cod[aria-invalid=true]{border-color:#ff9fa6}
+.aviso-erro{color:#ffadb6;font-size:14px;margin-top:10px!important}
+.aviso-erro:empty{display:none}
+.portas #nota-cod,.portas #nota-mestre{font-size:clamp(12px,3.35vw,14px);color:var(--nevoa);margin-top:10px;text-wrap:balance}
+.acao-vila,.link-vila{
+  cursor:pointer;display:flex;align-items:center;justify-content:center;gap:9px;
+  min-height:46px;text-decoration:none;font:700 16px/1.3 Sora,system-ui,sans-serif;
+  -webkit-tap-highlight-color:transparent; touch-action:manipulation;
+}
+.acao-vila{
+  width:100%;padding:12px;min-height:54px;border-radius:13px;border:1px solid #78ecdc;
+  color:#f7ffff;text-shadow:0 1px 2px #001f2b;
+  background:linear-gradient(#378d82,#18675f 56%,#10524d);
+  box-shadow:inset 0 2px 1px #fff4,0 4px 0 #07352f,0 8px 16px #0005;
+}
+.acao-vila.secundaria{
+  border-color:#7da9bd;background:linear-gradient(#416e84,#25465b 55%,#142f43);
+  box-shadow:inset 0 2px 1px #fff4,0 4px 0 #06141c,0 8px 16px #0004;
+}
+.acao-vila:active{transform:translateY(3px);box-shadow:inset 0 2px 4px #00121f80}
+.acao-vila:disabled,.link-vila:disabled{opacity:.65;cursor:wait}
+.link-vila{border:0;background:transparent;color:var(--mar);font-size:14px;padding:8px 12px}
+@media(hover:hover){.acao-vila:hover,.link-vila:hover{filter:brightness(1.15)}}
+.divisao,.legenda-vila{color:var(--mar);font-size:11px;font-weight:700;letter-spacing:.17em;text-transform:uppercase}
+.divisao{display:flex;align-items:center;gap:12px;margin:clamp(14px,3svh,26px) 0 13px}
+.divisao::before,.divisao::after{content:"";flex:1;height:1px;background:#97d1d13d}
+#ajuda{margin:clamp(8px,1.8svh,20px) auto 0}
+.credito-vila,.pre-vila footer[data-assinatura-autoral]{
+  color:#95b2bf;font-size:11px!important;line-height:1.55!important;text-align:center;
+  margin:0 auto;max-width:650px;padding:18px 18px max(16px,env(safe-area-inset-bottom))!important;text-wrap:balance;
+}
+#como{width:min(92%,465px);background:#0d2530;border:1px solid #537681;border-radius:20px;color:var(--giz);padding:24px;max-height:88svh}
+#como::backdrop{background:#010910ce}
+#como form{float:right;margin:-12px -10px 0 0}
+#como button{font-size:26px;min-width:46px}
+#como :is(p,ol){font-size:14px;color:#c9dbe1;margin:15px 0;line-height:1.55}
+#como ol{padding-left:20px} #como li{margin-bottom:10px} #como b{color:var(--giz)}
+@media(max-height:690px) and (max-width:799px){
+  .capa-vila img,.capa-vila::before{height:clamp(104px,27svh,184px)}
+  .portas{margin-top:16px}.divisao{margin:12px 0 10px}
+  .credito-vila{padding-top:6px!important}#ajuda{margin-top:4px}
+}
+@media(min-width:800px), (min-width:640px) and (max-height:510px){
+  .portico{display:grid;grid-template-columns:1.2fr 1fr;gap:clamp(26px,5vw,70px);align-items:center;width:min(100%,1140px);padding:24px clamp(24px,4vw,52px)}
+  .portas{margin:0 auto;width:100%}
+  .capa-vila img,.capa-vila::before{height:clamp(246px,min(54svh,41vw),470px)}
+  .nome-vila{margin-top:-93px;padding-bottom:16px}
+  .nome-vila h1{font-size:clamp(33px,4.7vw,52px)}
+  .nome-vila p{color:white;text-shadow:0 1px 5px #000}
+}
+
+/* Login e configurações privadas do mestre */
+.pre-vila #app{width:min(100%,536px);margin:auto;padding:max(16px,env(safe-area-inset-top)) 14px 0}
+.pre-vila [hidden]{display:none!important}
+.preparo{
+  background:linear-gradient(155deg,#132f3c,#0a1c29 70%);border:1px solid #416272;border-radius:22px;
+  box-shadow:inset 0 1px 0 #fff2,0 16px 42px #020d184a;
+  padding:clamp(16px,4vw,26px) clamp(14px,4.3vw,26px) 8px;
+}
+.marca-vila{display:flex;align-items:center;gap:12px}
+.marca-vila strong,.marca-vila span{display:block}
+.marca-vila strong{font-size:15px}
+.preparo h1{font-size:clamp(19px,5.6vw,26px);margin:18px 0;line-height:1.22;letter-spacing:-.025em}
+.preparo p,.preparo small{color:var(--nevoa);font-size:13px;line-height:1.5}
+.preparo .aviso-erro{color:#ffafb3;margin:12px 0}
+.preparo .link-vila{margin:6px auto 0}
+.login-vila{padding:24px 22px 12px}
+.login-vila h1{margin-bottom:8px}
+.login-vila p{font-size:15px;margin-bottom:18px}
+#retomar{font-size:14px;min-height:46px;margin-bottom:20px}
+.preparo fieldset{min-width:0;padding:0;margin:0;border:0}
+.preparo legend{padding:0;font-weight:600;font-size:15px}
+.conducao{display:grid;grid-template-columns:1fr 1.18fr;gap:8px;margin:8px 0}
+.conducao label,.preferencia{display:flex;gap:8px;align-items:center;cursor:pointer}
+.conducao label{font-size:clamp(12px,3.4vw,14px);font-weight:600;min-height:50px;justify-content:center;line-height:1.3;padding:7px 5px;border:1px solid #476172;background:#0b1d2b;border-radius:13px}
+.conducao input{margin:0;width:17px;height:17px;accent-color:#5be3cb;flex-shrink:0}
+.conducao label:has(:checked){border-color:#61dccc;box-shadow:inset 0 1px 0 #fffc;background:linear-gradient(#22635f,#124640)}
+#orientacao{min-height:3em;text-wrap:pretty}
+.preferencias{border-block:1px solid #83c0c642;margin:12px 0 18px}
+.preferencia{justify-content:space-between;padding:12px 0;gap:14px}
+.preferencia+.preferencia{border-top:1px solid #83c0c626}
+.preferencia b{display:block;font-size:15px;line-height:1.35}
+.preferencia small{display:block;margin-top:3px;font-size:12px;text-wrap:pretty}
+.preferencia input[type=checkbox]{
+  appearance:none;width:46px;min-width:46px;border-radius:22px;border:1px solid #77929f;
+  box-shadow:inset 0 2px 3px #0004;margin:0;padding:3px;background:#293e51;cursor:pointer;
+}
+.preferencia input[type=checkbox]::before{content:"";display:block;width:20px;height:20px;background:#e7f4f6;border-radius:50%;box-shadow:0 1px 4px #0005}
+.preferencia input[type=checkbox]:checked{background:#137469;border-color:var(--mar)}
+.preferencia input[type=checkbox]:checked::before{transform:translateX(18px);background:#bffff3}
+@media(max-height:720px),(max-width:355px){
+  .preparo h1{margin:12px 0}.preferencia{padding:8px 0}.conducao label{gap:5px}
+  .preparo .acao-vila{font-size:14px;min-height:48px}.preferencias{margin:8px 0 14px}
+}
+
+/* No painel, trocar de função preserva a partida sem cobrir os controles de jogo. */
+.so-professor #app > .pro-barra[hidden],
+.so-professor .ent-wrap > [hidden],
+.so-professor #jogo-host:empty,
+.so-professor .ent-card p:empty {display:none!important}
+.so-professor .ent-topo{
+  gap:10px;padding:max(8px,env(safe-area-inset-top)) 14px 8px;
+  background:#102637;
+}
+.so-professor .ent-topo:has(.mestre-float:not([hidden])){position:sticky;top:0;z-index:25}
+.so-professor .ent-topo .mestre-float{
+  position:static;flex:none;margin-left:auto;min-width:80px;
+  height:44px;padding:0 12px;font-size:14px;
+}
+.so-professor .ent-wrap{padding:14px 14px 24px;gap:14px}
+.so-professor .ent-wrap.em-partida #prof{order:-1}
+.so-professor .ent-wrap.em-partida #jogo-host{order:2}
+.so-professor .ent-card{padding:14px}
+.so-professor .pro-convite-acoes .btn,.so-professor .pro-barra .btn,
+.so-professor #jogo-host .btn{min-height:44px}
+.so-professor .pro-convite-acoes .btn{flex:auto;font-size:13px;padding:8px 10px}
+.so-professor #jogo-host:not(:has(#host-nome)){display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:0;border:0;box-shadow:none;background:none}
+.so-professor #host-quero{width:100%}
+.so-professor #host-figs{grid-template-columns:repeat(auto-fit,minmax(44px,1fr));max-width:540px;gap:6px;padding:5px 3px}
+.so-professor #host-formas .btn{font-size:clamp(11px,3.35vw,14px);padding:6px 2px}
+.so-professor #jogo-host [aria-checked=true]{position:relative}
+.so-professor #jogo-host [aria-checked=true]::after{
+  content:"✓";position:absolute;right:-3px;top:-4px;font:700 12px/16px system-ui;
+  width:16px;border-radius:50%;color:#07202b;background:#7af1de;
+}
+.so-professor .ent-wrap :focus-visible,.so-professor .ent-topo :focus-visible,
+.so-professor .pro-barra :focus-visible{outline:3px solid #ffe38c;outline-offset:2px}
+@media(max-width:420px){
+  .so-professor .ent-topo .ico3{width:36px;height:36px}
+  .so-professor .ent-titulo{font-size:18px}
+  .so-professor .ent-kicker{font-size:10px}
+  .so-professor .ent-wrap{padding:12px;gap:12px}
+  .so-professor .pro-faixa{gap:12px}
+  .so-professor #jogo-host{padding:12px}
+  .so-professor .pro-barra .btn{padding:7px;font-size:13px}
+}
+@media(max-height:650px){
+  .pre-vila #app{padding-block:8px}
+  .preparo h1{margin:9px 0}
+  .preparo .marca-vila img{width:36px;height:36px}
+  .preparo .conducao{margin:5px 0}
+  .preferencia{padding:6px 0;min-height:48px}
+  .preparo .preferencia small{line-height:1.35}
+  .preparo .link-vila{margin-top:2px}
+}
+
+#previstos{
+  width:82px;flex:none;height:44px;padding:4px;text-align:center;font:600 16px system-ui;
+  color:#fff;background:#061a25;border:1px solid #77929f;border-radius:12px;
+}
+#previstos::placeholder{color:var(--nevoa);font-weight:400;font-size:14px}
+@media(max-height:780px){
+  .preparo h1{margin:10px 0}
+  .preferencia{padding:7px 0}
+  .preferencias{margin:7px 0 12px}
+}

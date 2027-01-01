@@ -158,5 +158,24 @@ console.log("# encerrar a aula");
   j.dispatch({ t: "reabrir" });
   ok(!j.st.encerrada && !renderAluno(j.st, "a1", novoLocal()).includes("Aula encerrada"), "reabrir volta ao jogo");
 }
+// Redistribuir as vagas antes de iniciar preserva pessoas, cartas, vizinhos e recursos.
+for (const n of [2, 8, 9, 11, 12, 35, 40]) {
+  const j = nova(n);
+  j.dispatch({ t: "sortear", seed: 47 });
+  const anterior = j.st;
+  const recursos = st => JSON.stringify([st.cartas, st.ordem, st.lotes, Object.values(st.fams).map(f => [f.caixa, f.membros.length])]);
+  const familias = st => JSON.stringify(st.ordem.map(id => st.alunos[id].fam));
+  j.dispatch({ t: "ressortear", seed: 103 });
+  const agora = j.st;
+  const ids = Object.values(agora.fams).flatMap(f => f.membros);
+  ok(familias(anterior) !== familias(agora) && recursos(anterior) === recursos(agora) &&
+    ids.length === agora.ordem.length && new Set(ids).size === ids.length &&
+    ids.every(id => agora.fams[agora.alunos[id].fam].membros.includes(id)) &&
+    ids.every(id => !agora.alunos[id].auto || agora.alunos[id].fam === anterior.alunos[id].fam),
+    `novo sorteio preserva vagas e recursos para ${n} pessoas`);
+  j.dispatch({ t: "fase", dir: 1 });
+  j.dispatch({ t: "ressortear", seed: 177 });
+  ok(j.st.fase === "abertura" && familias(j.st) === familias(agora), `famílias confirmadas ao iniciar com ${n} pessoas`);
+}
 console.log(falhas ? `${falhas} FALHA(S)` : "todas as verificações passaram");
 process.exit(falhas ? 1 : 0);

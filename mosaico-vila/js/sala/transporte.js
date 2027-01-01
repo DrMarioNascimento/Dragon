@@ -57,12 +57,11 @@ async function bancoReal() {
     async usuario() { await auth.authStateReady(); const u = auth.currentUser; return ehGoogle(u) ? { uid: u.uid, email: u.email, nome: u.displayName } : null; },
     async sair() { await au.signOut(auth).catch(() => {}); },
     async ehMestre(email) {
-      try {
-        const s = await fs.getDoc(ref('config/mestres'));
-        const autorizado = (s.data()?.emails ?? []).map((e) => String(e).toLowerCase().trim()).includes(String(email || '').toLowerCase());
-        if (autorizado) await limpeza.executar(auth.currentUser.uid);
-        return autorizado;
-      } catch { return false; }
+      // Uma falha de conexão não equivale a uma conta fora da lista.
+      const s = await fs.getDocFromServer(ref('config/mestres'));
+      const autorizado = (s.data()?.emails ?? []).map((e) => String(e).toLowerCase().trim()).includes(String(email || '').toLowerCase().trim());
+      if (autorizado) await limpeza.executar(auth.currentUser.uid);
+      return autorizado;
     },
     ler: limpeza.ler,
     acompanhar: limpeza.acompanhar,
@@ -119,13 +118,13 @@ export async function conectar() {
 const PUB_MIN_MS = 250;
 const ACOES_DO_ALUNO = new Set(['achei', 'alvara', 'controle', 'lance', 'mente', 'palpite', 'palpitePct', 'pequena', 'prever', 'propor', 'quem', 'voto', 'final', 'marca']);
 
-export async function abrirSala(jogo, aoEntrar, aoAcao) {
+export async function abrirSala(jogo, aoEntrar, aoAcao, { liberada = true } = {}) {
   const b = await conectar();
   const uid = await b.identificar();
   let codigo = null;
   for (let i = 0; i < 8; i++) { const c = gerarCodigo(); if (!(await b.ler('salas/' + c))) { codigo = c; break; } }
   if (!codigo) throw new Error('Não consegui um código livre. Tente de novo.');
-  await b.criar('salas/' + codigo, { dono: uid, jogo, info: JSON.stringify({ jogo, liberada: true }), criadaEm: b.agora(), atividadeEm: b.agora() });
+  await b.criar('salas/' + codigo, { dono: uid, jogo, info: JSON.stringify({ jogo, liberada, aguardaLiberacao: !liberada }), criadaEm: b.agora(), atividadeEm: b.agora() });
   return ligarAnfitriao(b, codigo, uid, aoEntrar, aoAcao);
 }
 
@@ -208,7 +207,7 @@ export async function lerSala(codigo) {
   if (!s || s.limpandoEm) return null;
   let info = {}; try { info = JSON.parse(s.info || '{}'); } catch {}
   if ((s.jogo || info.jogo) !== JOGO) return null;
-  return { jogo: JOGO, liberada: info.liberada !== false };
+  return { jogo: JOGO, liberada: info.liberada !== false, aguardaLiberacao: info.aguardaLiberacao === true };
 }
 
 export async function ouvirEstado(codigo, cb, erro) {

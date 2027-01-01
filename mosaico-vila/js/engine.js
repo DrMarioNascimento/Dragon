@@ -158,6 +158,28 @@ export function reduzir(st, a) {
       s.k = 1; s.fase = "familias";
       break;
     }
+    case "ressortear": {
+      // Antes de iniciar, redistribua só as pessoas entre as vagas existentes.
+      // Os vizinhos, as cartas e a economia da partida continuam os mesmos.
+      if (s.fase !== "familias" || s.encerrada) break;
+      const vagas = Object.values(s.fams).flatMap(f => f.membros.flatMap((id, i) => ehAuto(s, id) ? [] : [{ f, i, id }]));
+      if (new Set(vagas.map(v => v.f.id)).size < 2) break;
+      const sorteio = rnd(a.seed ?? s.v);
+      const ids = vagas.map(v => v.id);
+      for (let i = ids.length - 1; i > 0; i--) {
+        const j = Math.floor(sorteio() * (i + 1));
+        [ids[i], ids[j]] = [ids[j], ids[i]];
+      }
+      if (ids.every((id, k) => s.alunos[id].fam === vagas[k].f.id)) ids.push(ids.shift());
+      vagas.forEach(({ f, i }, k) => {
+        const id = ids[k];
+        f.membros[i] = id;
+        s.alunos[id].fam = f.id;
+        s.alunos[id].achou = false;
+        delete f.chefe;
+      });
+      break;
+    }
     case "achei": if (s.fase === "familias" && s.alunos[a.id]) s.alunos[a.id].achou = true; break;
     // R44: encerrar a aula para todos (telão e celulares mostram o encerramento); os dados ficam guardados e dá para reabrir
     case "encerrar": s.encerrada = true; break;

@@ -25,18 +25,28 @@ async function ligar() {
   let info;
   try { info = await lerSala(codigo); } catch { pedirCodigo("Não consegui verificar a sala. Confira a conexão e tente novamente."); return; }
   if (!info) { pedirCodigo("Sala não encontrada. Confira o código."); return; }
-  marcarPresencaTelao(codigo);
   document.body.classList.add("so-telao");
   app.innerHTML = `<div class="telao" id="telao"><button class="btn sm sec fsbtn" id="fs">⛶ Tela cheia</button><div id="telaoIn"></div></div>`;
   const telao = document.getElementById("telao"), tin = document.getElementById("telaoIn"), fs = document.getElementById("fs");
   const link = linkAluno(new URL("../", location.href), codigo);
   let qr = ""; try { qr = window.MosaicoQR ? window.MosaicoQR.svg(link, { rotulo: "Código QR para entrar na sala " + codigo }) : ""; } catch {}
   let ultimo = null;
-  ouvirEstado(codigo, (st) => {
+  let bloqueado = false, parar;
+  const escuta = ouvirEstado(codigo, (st) => {
+    if (bloqueado) return;
+    if (st.semTelao) {
+      bloqueado = true;
+      parar?.();
+      pedirCodigo("Esta sala usa só os celulares. Entre como participante pela abertura do jogo.");
+      return;
+    }
+    if (!ultimo) marcarPresencaTelao(codigo);
     ultimo = st;
     tin.innerHTML = renderTelao(st, qr ? `<div class="pro-qr">${qr}</div>` : "");
     telao.dataset.ano = st.ano || 1;
   }, () => pedirCodigo("Não consegui abrir o telão desta sala."));
+  parar = await escuta;
+  if (bloqueado) parar?.();
   fs.onclick = () => {
     if (document.fullscreenElement || telao.classList.contains("cheio")) { if (document.fullscreenElement) document.exitFullscreen(); telao.classList.remove("cheio"); }
     else if (telao.requestFullscreen) telao.requestFullscreen().catch(() => telao.classList.add("cheio"));
