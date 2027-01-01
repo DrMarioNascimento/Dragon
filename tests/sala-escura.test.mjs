@@ -408,7 +408,7 @@ test("a Mesa não guarda uma reserva do caso dentro do HTML", () => {
   }
 });
 
-test("sem caso não há partida: a Mesa tranca em vez de jogar o que sobrou", () => {
+test("sem caso não há partida: a Mesa tranca em vez de jogar o que sobrou", async () => {
   /* A trava não pode morar dentro de aplicarCaso. Duas camadas trocam aquela
      função depois — banco-casa-da-costa.js a embrulha e casa-da-costa-v2.js a
      SUBSTITUI inteira —, então o corpo do HTML não roda no jogo publicado. O
@@ -418,8 +418,35 @@ test("sem caso não há partida: a Mesa tranca em vez de jogar o que sobrou", ()
 
   assert.match(MESA, /var CASO_PRONTO=false, CASO_FALHOU=null;/,
     "a Mesa perdeu a trava do caso");
-  assert.match(MESA, /aplicarCaso\(c\); CASO_PRONTO=true;/,
-    "a marca de caso pronto saiu do .then do fetch, que é o único ponto que as camadas não substituem");
+  // Executa a cadeia de carregamento real, com as duas camadas substituíveis.
+  const inicio = MESA.indexOf("var nomeCaso =");
+  const fim = MESA.indexOf("if(gateExterno){", inicio);
+  assert.ok(inicio >= 0 && fim > inicio);
+  const carregar = new Function("fetch", "CriteriosCasa", "aplicarCaso", "window", "console", `
+    var q=null, gateExterno=true, CASO_PRONTO=false, CASO_FALHOU=null;
+    ${MESA.slice(inicio, fim)}
+    return casoPronto.then(() => ({pronto: CASO_PRONTO, erro: CASO_FALHOU}));
+  `);
+  const caso = JSON.parse(readFileSync(new URL("jogos/casa-da-costa/a-mesa/casos/casa-da-costa.json", RAIZ_REPO3), "utf8"));
+  const resposta = async () => ({ok:true, json: async () => caso});
+  const preparado = {...caso, revisado:true};
+  const criterios = {preparar(c){ assert.equal(c, caso); return preparado; }};
+  const executar = (buscar, preparar, aplicar) => carregar(buscar, preparar, aplicar, {MOSAICO_VERSAO:"teste"}, {error(){}});
+  const aplicados = [];
+  const registrar = c => aplicados.push(c);
+  assert.deepEqual(await executar(resposta, criterios, registrar), {pronto:true, erro:null});
+  assert.deepEqual(aplicados, [preparado]);
+  for (const [buscar, camada, aplicar, erro] of [
+    [async () => ({ok:false, status:404}), criterios, registrar, /404/],
+    [async () => ({ok:true, json:async () => null}), criterios, registrar, /incompleto/],
+    [resposta, {preparar(){throw Error("critérios");}}, registrar, /critérios/],
+    [resposta, criterios, () => {throw Error("aplicação");}, /aplicação/],
+  ]) {
+    const estado = await executar(buscar, camada, aplicar);
+    assert.equal(estado.pronto, false);
+    assert.match(estado.erro, erro);
+  }
+  assert.equal(aplicados.length, 1);
   assert.match(MESA, /if\(!CASO_PRONTO\)\{/,
     "render() deixou de trancar quando o caso não chegou");
   /* o portão fica POR CIMA do #app: se ele continuar de pé, a mesa vê um
@@ -453,10 +480,10 @@ test("a fila de atividades d'A Noite mora na sala, não no aparelho", () => {
 
   /* quem vira a página é um só: as regras negam o resto, e é bom que neguem
      — duas pessoas terminando junto escreveriam por cima uma da outra */
-  assert.match(NOITE, /if\(!souMestre\(\)\|\|ritmoDaSala\(\)==="conduzido"\)return;/,
-    "o avanço automático deixou de exigir o Mestre, ou passou a ignorar o ritmo");
-  assert.match(NOITE, /async function liberar\(id\)\{\s*if\(!souMestre\(\)/,
-    "liberar() deixou de conferir se quem chama é o Mestre");
+  assert.match(NOITE, /if\(salaEncerrada\|\|!souMestre\(\)\|\|ritmoDaSala\(\)==="conduzido"\)return;/,
+    "o avanço automático precisa de sala aberta, Mestre e ritmo automático");
+  assert.match(NOITE, /async function liberar\(id\)\{\s*if\(salaEncerrada\|\|!souMestre\(\)/,
+    "liberar() precisa de sala aberta e Mestre");
 });
 
 test("toda atividade d'A Noite tem nome que a regra do Firestore aceita", () => {

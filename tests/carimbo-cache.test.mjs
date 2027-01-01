@@ -1,16 +1,5 @@
-/* O carimbo de cache é escrito à mão em cinco tags `?v=`: `js/mosaico-v5.js`
-   e `js/qr.js` na mesa, e `js/tarefa-sensor.js` em cada um dos três módulos
-   sensoriais. Cada módulo sensorial é um documento próprio e não enxerga a
-   mesa, então não há como reduzir a um lugar só.
-
-   O comentário no código já disse, por um tempo, que era "um lugar só". Não
-   era — e o efeito de acreditar nisso é publicar uma correção trocando uma
-   data e deixando quatro para trás, com os aparelhos servindo do cache o
-   módulo antigo ao lado do HTML novo. Nenhum outro teste pega isso: o
-   arquivo continua válido, o jogo continua abrindo, e a versão errada só
-   aparece na mesa.
-
-   Esta auditoria exige que os cinco carimbos digam a mesma coisa. */
+/* Os módulos da Mesa e dos três desafios sensoriais são carregados
+   por documentos distintos, mas precisam receber a mesma edição. */
 
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -38,12 +27,17 @@ function carimbos() {
 
 test("todo módulo carregado pelo ?v= traz um carimbo", () => {
   const achados = carimbos();
-  assert.ok(achados.length >= 5,
-    `esperava ao menos 5 tags com ?v=, encontrei ${achados.length}. ` +
-    `Se uma tag perdeu o carimbo, ela deixou de furar o cache dos aparelhos.`);
+  const essenciais = ['js/mosaico-v5.js','js/qr.js','js/casa-firebase-room-bridge.js'];
+  for (const arquivo of ARQUIVOS) {
+    const esperados = arquivo === ARQUIVOS[0] ? essenciais : ['js/tarefa-sensor.js'];
+    for (const modulo of esperados) {
+      assert.equal(achados.filter(a => a.arquivo===arquivo && a.modulo===modulo).length,1,
+        arquivo + ' deve carregar uma versão explícita de ' + modulo);
+    }
+  }
 });
 
-test("os cinco carimbos dizem a mesma versão", () => {
+test("Mesa e sensores usam a mesma versão em todos os scripts locais versionados", () => {
   const achados = carimbos();
   const versoes = [...new Set(achados.map(a => a.versao))];
   const mapa = achados.map(a => `  ${a.arquivo} → ${a.modulo} = ${a.versao}`).join("\n");

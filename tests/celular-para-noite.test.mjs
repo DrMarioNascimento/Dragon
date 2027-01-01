@@ -1,4 +1,5 @@
 /* Ponte Celular (Manhã) → Noite (Captura): contrato, handoff rico e economia v1. */
+import { prepararPonte } from './carro-forte-ensaio.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
@@ -221,25 +222,36 @@ test('o Celular expõe CTA e carrega a ponte com handoff', () => {
   assert.match(ponte, /['"]mosaico['"]/, 'marcador deve gravar na coleção mosaico');
 });
 
-test('seedNoiteRoom cria com fase sala e só depois avança para jogo', () => {
-  const ponte = ler('jogos/a-manha-do-carro-forte/a-mesa/celular-para-noite.js');
-  const regras = ler('firestore.rules');
-  assert.match(regras, /fase == 'sala'/, 'create de sala exige fase sala');
-  const i = ponte.indexOf('async function seedNoiteRoom');
-  const j = ponte.indexOf('async function goToNoite', i);
-  assert.ok(i >= 0 && j > i, 'não achei seedNoiteRoom / goToNoite');
-  const fn = ponte.slice(i, j);
-  const createStart = fn.indexOf('if (!snap.exists())');
-  const elseStart = fn.indexOf('} else {', createStart);
-  assert.ok(createStart >= 0 && elseStart > createStart, 'ramo de create sumiu');
-  const create = fn.slice(createStart, elseStart);
-  assert.match(create, /fase:\s*['"]sala['"]/, 'create deve usar fase sala (regras)');
-  assert.ok(!/fase:\s*['"]jogo['"]/.test(create.split('updateDoc')[0]), 'setDoc não pode ir direto para jogo');
-  assert.match(create, /updateDoc\([\s\S]*fase:\s*['"]jogo['"]/, 'após create, updateDoc deve avançar para jogo');
-  assert.match(create, /handoff/, 'create deve levar partida.handoff');
-  assert.match(ponte, /persistHandoffLocal/, 'fallback local do handoff');
-  assert.match(ponte, /buildNoiteHandoffUrl/, 'fallback de URL da ponte');
-})
+test('a ponte abre a Noite no lobby e deixa o início a cargo do Mestre', async () => {
+  const { ponte, docs, storage, gravacoes } = prepararPonte();
+  const codigo = 'AB23CD';
+  const destino = 'noite/' + codigo;
+  const entrada = { sala: codigo, pergunta: 'peso', jogadores: 4, handoff: { variacao: 'v01' } };
+  assert.match(ler('jogos/a-manha-do-carro-forte/firestore-mosaico-noite.rules'), /fase == 'sala'/);
+  assert.equal((await ponte.seedNoiteRoom(entrada)).ok, true);
+  assert.deepEqual(gravacoes.map(g => [g.tipo, g.caminho]), [
+    ['criar', destino], ['marcar', 'mosaico/' + codigo],
+  ]);
+  const nova = docs.get(destino);
+  assert.equal(nova.fase, 'sala');
+  assert.equal(nova.mestreUid, 'mestre');
+  assert.equal(nova.partida.handoff.pergunta, 'peso');
+  assert.equal(nova.partida.handoff.variacao, 'v01');
+  assert.ok(storage.has(handoffStorageKey(entrada)));
+  assert.match(ponte.buildNoiteHandoffUrl(entrada), /from=celular&sala=AB23CD&pergunta=peso/);
+
+  // A retomada da mesma manhã não altera o jogo em andamento. Uma outra
+  // manhã só pode ocupar o mesmo código depois do encerramento.
+  nova.fase = 'jogo';
+  assert.equal((await ponte.seedNoiteRoom(entrada)).ok, true);
+  assert.equal((await ponte.seedNoiteRoom({ ...entrada, pergunta: 'antes' })).reason, 'andamento');
+  assert.equal(gravacoes.filter(g => g.caminho === destino).length, 1);
+  assert.equal(docs.get(destino).fase, 'jogo');
+  nova.ativa = false;
+  assert.equal((await ponte.seedNoiteRoom({ ...entrada, pergunta: 'antes' })).ok, true);
+  assert.equal(docs.get(destino).fase, 'sala');
+  assert.equal(docs.get(destino).partida.pergunta, 'antes');
+});
 
 test('a Noite aceita deep link from=celular, herda pergunta e economia do handoff', () => {
   const index = ler('jogos/a-manha-do-carro-forte/a-noite/index.html');

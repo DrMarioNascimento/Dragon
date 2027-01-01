@@ -1,6 +1,7 @@
 /* P2 Firebase sync — raízes canônicas, aliases legados, partidaId vs partida.pergunta.
  * Conservador: documenta aliases em rules; clientes só usam mosaico/noite.
  */
+import { prepararPonte } from './carro-forte-ensaio.mjs';
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -87,10 +88,28 @@ test("Carro Celular / Noite / Casa usam mosaico e noite como pretendido", () => 
   assert.match(TELAO, /'carro-forte-noite':\{fb:FB_NOITE,colecao:'noite'/);
 });
 
-test("Carro grava pergunta aninhada; não escreve partidaId na raiz da sala", () => {
+test("Carro grava pergunta aninhada e mantém a ata individual fora da sala", async () => {
   assert.match(PAUTA, /'partida\.pergunta'\s*:/, "pauta perdeu partida.pergunta");
-  assert.match(PONTE, /'partida\.pergunta'\s*:/, "ponte perdeu seed de partida.pergunta");
-  assert.match(PONTE, /partida:\s*partidaBase|partida:\s*\{/, "ponte deve semear mapa partida");
+  const { ponte, docs, storage, gravacoes } = prepararPonte();
+  const sala = "AB23CD";
+  const dados = { pergunta: "peso", sala, handoff: {
+    ata: { declaracao: "Anotação particular" }, caderno: { parecer: "Parecer particular" },
+    hipoteseFinal: "H1", hipoteseProv: "H2",
+  }};
+  await ponte.seedNoiteRoom(dados);
+  const noite = docs.get("noite/" + sala);
+  const manha = docs.get("mosaico/" + sala);
+  assert.equal(noite.partida.pergunta, "peso");
+  assert.equal(manha["partida.ponteNoite"].pergunta, "peso");
+  for (const { valor } of gravacoes) {
+    assert.ok(!Object.hasOwn(valor, "partidaId") && !Object.hasOwn(valor, "pergunta"));
+    assert.doesNotMatch(JSON.stringify(valor), /particular/);
+  }
+  assert.equal(noite.partida.handoff.hipoteseFinal, null);
+  assert.equal(noite.partida.handoff.hipoteseProv, null);
+  const pessoal = JSON.parse(storage.get(ponte.handoffStorageKey(dados)));
+  assert.equal(pessoal.ata.declaracao, dados.handoff.ata.declaracao);
+  assert.equal(pessoal.caderno.parecer, dados.handoff.caderno.parecer);
   /* Clientes Carro + firebase-room não usam o campo raiz partidaId (só Casa). */
   for (const [nome, src] of [
     ["pauta-da-mesa.js", PAUTA],

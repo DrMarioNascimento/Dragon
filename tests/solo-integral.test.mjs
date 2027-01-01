@@ -16,7 +16,8 @@ test('Solo Casa preserva as etapas da experiência da Mesa',()=>{
   for(const tarefa of ['MOSAICO-26-a-janela-do-norte.html','MOSAICO-26-vidro-embacado.html','MOSAICO-26-a-sala-as-escuras.html'])
     assert.ok(js.includes(tarefa),tarefa);
   assert.match(js,/disabled.*sensorPronto|sensorPronto.*disabled/s);
-  assert.match(js,/MERCADO DE PISTAS · AÇÃO 3 DE 3/);
+  assert.match(js,/MERCADO DE PISTAS · .+3-state\.mercadoEscolhas\.length.+consultas restantes/);
+  assert.match(js,/state\.mercadoEscolhas\.length>=3/);
   for(const categoria of ['A Janela do Norte','A Sala às Escuras','A escrivaninha e a vela','As três chaves','Os papéis rasgados','A noite em ordem','Mercado de pistas','Decisão contra o caso'])
     assert.ok(js.includes(categoria),categoria);
   /* Tempo total, duas dicas e pontos (ac-ritmo.js): cada tarefa do Solo tem
@@ -27,7 +28,8 @@ test('Solo Casa preserva as etapas da experiência da Mesa',()=>{
   assert.match(js,/state\.pontosSolo\.mosaico=0/,'mosaico esgotado não pontua');
   assert.match(js,/A etapa travou\? Seguir sem os pontos dela/,'toda etapa com iframe tem saída de socorro');
   assert.match(js,/APURAÇÃO FINAL/);
-  assert.match(js,/PÓDIO · RESULTADO FINAL/);
+  assert.match(js,/state\.resultadoVista='podio'/);
+  assert.match(js,/function podio\(\)[\s\S]*DIÁRIO DA INVESTIGAÇÃO[\s\S]*totalSolo\(\)/);
   assert.match(js,/setTimeout/);
   assert.match(js,/return \['salaEscura'\]/,
     'a etapa sensorial fixa do Solo deve ser A Sala às Escuras');
@@ -47,7 +49,7 @@ test('Solo Casa preserva as etapas da experiência da Mesa',()=>{
   assert.match(js,/function abrirAnalise\(\)[\s\S]*mostrarSeletor/);
   assert.match(js,/abrirPercurso3D\(\)\{[\s\S]*state\._partidaNova=true/);
   assert.match(js,/fasesComHipoteses=\['map','decision'\]/);
-  assert.match(js,/if\(state\.phase==='home'\)[\s\S]*state\.phase='marco';\s*state\.marco='encenacao'/);
+  assert.match(js,/function abrirMarco\(id\)\{state\.marco=id;state\.phase='marco'/);
   /* A sequência do meio segue a da Mesa: maquete → papéis → (seletor) →
      Mosaico → Voto de cooperação (tela-marco) → Mercado. */
   assert.match(js,/onclick="abrirPapeis\(\)"/);
@@ -59,10 +61,21 @@ test('Solo Casa preserva as etapas da experiência da Mesa',()=>{
 });
 
 test('checkpoint e carimbo incluem o Solo integral',()=>{
-  for(const campo of ['percursoEtapa','atividades','atividadeI','sensorPronto','sensorTempos','mosaico','mercadoEtapa','mercadoEscolhas','pontuacao','resultadoVista','apuracaoEtapa'])
-    assert.ok(cloud.includes(campo),campo);
-  assert.match(html,/mesa-solo\.js\?v=20261011-t4/);
-  assert.match(html,/estado-solo\.js\?v=20261011-t4/);
+  const campos = new Set(js.match(/const GRAVAVEIS=\[([^\]]+)\]/)[1].match(/\w+/g));
+  for(const campo of ['phase','marco','key','variacaoId','ordemSemente','percursoEtapa','atividades','atividadeI',
+    'sensorPronto','sensorTempos','papeisPronto','pontosSolo','mosaico','mercadoEtapa','mercadoEscolhas',
+    'hipoteseInicial','leituraFinal','fontesDecisao','pontuacao','resultadoVista','apuracaoEtapa','relogios'])
+    assert.ok(campos.has(campo),campo);
+  assert.ok(!campos.has('caso'), 'o checkpoint não deve copiar o banco de perguntas');
+  assert.match(cloud,/instantaneoSolo\(\)/);
+  assert.match(cloud,/localStorage\.setItem\(KEY,txt\)/);
+  // São arquivos versionados separadamente. Ambos precisam da revisão que
+  // introduziu a identificação da ocorrência e o instantâneo v2.
+  for (const arquivo of ['mesa-solo.js','estado-solo.js']) {
+    const tag = html.match(/\w+\.src='[^']+'/g).find(t => t.includes("'"+arquivo+'?'));
+    const versao = tag?.match(/\?v=(\d{8})(?:-r\d+)?'/)?.[1];
+    assert.ok(versao && versao >= '20261217', arquivo + ' sem carimbo compatível');
+  }
 });
 
 test('percurso solo mantém 3D, RA, escrivaninha e maquete com três chaves',()=>{

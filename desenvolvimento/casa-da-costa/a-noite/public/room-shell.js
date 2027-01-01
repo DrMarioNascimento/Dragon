@@ -6,9 +6,17 @@ const ROT='mosaico_casa_ultima_partida_noite';
 const FORMAS={m:{emoji:'👨',label:'Bem-vindo'},f:{emoji:'👩',label:'Bem-vinda'},n:{emoji:'👥',label:'Tanto faz'}};
 const root=document.getElementById('app');
 let app,auth,db,roomCode='',roomData=null,players=[],unsubRoom=null,unsubPlayers=null,role='',pendingUser=null;
-let ritmo='automatico',localScreen='menu',ownPlayer=null,salaOpen=false;
+let pautaEscolhida='',ritmo='automatico',localScreen='menu',ownPlayer=null,salaOpen=false;
 
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+let pararPresenca, limpeza;
+const moduloSalas=()=>import('../salas-inativas.mjs');
+function verificarSalas(user) {
+  if (limpeza?.uid !== user.uid) {
+    limpeza = {uid:user.uid, feita:moduloSalas().then(m=>m.limparSalas(CFG.projectId,user)).catch(()=>[])};
+  }
+  return limpeza.feita;
+}
 function init(){
   if(!firebase.apps.length) app=firebase.initializeApp(CFG,'noite-shell'); else app=firebase.apps[0];
   auth=firebase.auth(app);db=firebase.firestore(app);
@@ -36,24 +44,22 @@ function renderMenu(){
   document.getElementById('join').onclick=()=>{localScreen='join';renderJoin(false)};
 }
 
+function pautaNoite(){
+  const temas=['Contagem e ocupação','Duração da rotina','Trajeto no apagão','Identidade e gravação','Casa ou presença humana','O que passou despercebido'];
+  const sugerida=nextPartida();
+  return '<label class="room-label" for="pauta">O que a mesa vai rever?</label><select class="room-input" id="pauta">'+
+    ORDEM.map((id,i)=>'<option value="'+id+'" '+((pautaEscolhida||sugerida)===id?'selected':'')+'>'+temas[i]+(id===sugerida?' · próxima':'')+'</option>').join('')+'</select>';
+}
 function renderMasterGate(msg=''){
   localScreen='master-gate';
-  base('ÁREA DO MESTRE','Abrir uma mesa',`<span class="room-section-label">Como as rodadas devem avançar?</span><button class="room-rhythm ${ritmo==='automatico'?'on':''}" data-r="automatico"><b>AUTOMATICAMENTE · RECOMENDADO</b><span>O jogo avança quando todos terminam.</span></button><button class="room-rhythm ${ritmo==='conduzido'?'on':''}" data-r="conduzido"><b>COM MINHA LIBERAÇÃO</b><span>A Sala avisará quando for hora de avançar.</span></button>${msg?`<div class="room-error">${esc(msg)}</div>`:''}<div class="room-actions"><button class="btn btn-gold" id="openGoogle">Abrir com Google</button><button class="btn btn-ghost" id="back">Cancelar</button></div>`,'room-master-gate');
+  base('ÁREA DO MESTRE','Abrir uma mesa',`${pautaNoite()}<span class="room-section-label">Como as rodadas devem avançar?</span><button class="room-rhythm ${ritmo==='automatico'?'on':''}" data-r="automatico"><b>AUTOMATICAMENTE · RECOMENDADO</b><span>O jogo avança quando todos terminam.</span></button><button class="room-rhythm ${ritmo==='conduzido'?'on':''}" data-r="conduzido"><b>COM MINHA LIBERAÇÃO</b><span>A Sala avisará quando for hora de avançar.</span></button>${msg?`<div class="room-error">${esc(msg)}</div>`:''}<div class="room-actions"><button class="btn btn-gold" id="openGoogle">Abrir com Google</button><button class="btn btn-ghost" id="back">Cancelar</button></div>`,'room-master-gate');
+  document.getElementById('pauta').onchange=e=>{pautaEscolhida=e.target.value};
   document.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{ritmo=b.dataset.r;renderMasterGate()});
-  /* A senha saiu (03/09/2026). Era sha256 de constante escrita neste arquivo,
-     com o desbloqueio num sessionStorage que qualquer um define pelo console —
-     pedágio, não controle. Quem decide se alguém abre mesa é a regra do
-     Firestore, emailMestre(), no servidor. Ver firebase-room.js. */
   document.getElementById('openGoogle').onclick=loginGoogle;
   document.getElementById('back').onclick=renderMenu;
 }
 async function loginGoogle(){
   try{
-    /* Uma vez, e só uma. `prompt:'select_account'` ordenava ao Google mostrar
-       o seletor mesmo com sessão viva, e ninguém olhava para a conta que já
-       estava aqui — o Firebase guarda em browserLocalPersistence por padrão.
-       Agora só há popup quando não há conta, ou quando a que existe é anônima.
-       Ver firebase-room.js. A conferência contra config/mestres continua. */
     const atual=auth.currentUser;
     if(atual&&!atual.isAnonymous&&atual.email){pendingUser=atual;}
     else{
@@ -65,6 +71,7 @@ async function loginGoogle(){
     if(!permitidos.includes((pendingUser.email||'').trim())){
       await auth.signOut();pendingUser=null;return renderMasterGate('Esta conta Google não está autorizada a abrir mesas.');
     }
+    verificarSalas(pendingUser);
     await createRoom();
   }catch(e){renderMasterGate((e&&e.message)||'Não foi possível entrar com Google.');}
 }
@@ -72,7 +79,7 @@ async function createRoom(){
   try{
     const u=pendingUser||auth.currentUser;if(!u)throw new Error('Login Google não encontrado.');
     let c=code();for(let i=0;i<8;i++){const s=await db.collection('noite').doc(c).get();if(!s.exists)break;c=code();}
-    const partidaId=nextPartida();
+    const partidaId=ORDEM.includes(pautaEscolhida)?pautaEscolhida:nextPartida();
     await db.collection('noite').doc(c).set({ativa:true,fase:'sala',vez:0,modo:'sem-telao',ritmo,mestreUid:u.uid,criadaEm:firebase.firestore.FieldValue.serverTimestamp(),criadaEmMs:Date.now(),formato:'cheia',v3:true,partidaId,caseId:'casa-da-costa'});
     markPartida(partidaId);role='master';roomCode=c;roomData={ativa:true,fase:'sala',modo:'sem-telao',ritmo,mestreUid:u.uid,partidaId,caseId:'casa-da-costa'};
     localScreen='master-orientation';renderMasterOrientation();
@@ -85,12 +92,6 @@ function renderMasterOrientation(){
   document.getElementById('understood').onclick=()=>{localScreen='join-master';renderJoin(true)};
 }
 
-/* O campo do nome vinha preenchido com o displayName da conta Google, e o
-   Mestre entrava na casa com o nome civil completo — que aparece no lobby e no
-   estado público para todos. Isto é um jogo: o nome é da partida, escolhido na
-   hora, e a conta Google serve só para autorizar quem abre. O campo nasce
-   vazio, e nada da conta é gravado. Mesma regra de firebase-room.js, onde ela
-   foi escrita primeiro (3c8d643) e não tinha atravessado para cá. */
 function renderJoin(asMaster,msg=''){
   localScreen=asMaster?'join-master':'join';
   const codeValue=roomCode||(new URLSearchParams(location.search).get('sala')||'').toUpperCase();
@@ -103,14 +104,31 @@ async function joinRoom(asMaster){
   if(c.length!==6)return renderJoin(asMaster,'O código tem 6 caracteres.');
   if(!name)return renderJoin(asMaster,'Escreva seu nome.');
   try{
+    await auth.authStateReady?.();
+    const ref=db.collection('noite').doc(c);
     let user;
+    // Uma reentrada pelo código da sala preserva a identidade do Mestre.
+    if(!asMaster&&auth.currentUser&&!auth.currentUser.isAnonymous){
+      if((await verificarSalas(auth.currentUser)).includes('noite/'+c))
+        return renderJoin(false,'Sala encerrada por inatividade.');
+      const anterior=await ref.get();
+      if(anterior.exists&&anterior.data().mestreUid===auth.currentUser.uid){
+        asMaster=true;pendingUser=auth.currentUser;
+      }
+    }
     if(asMaster){user=pendingUser||auth.currentUser;if(!user)throw new Error('Mestre não autenticado.');}
     else{user=auth.currentUser;if(!user||!user.isAnonymous){if(user)await auth.signOut();user=(await auth.signInAnonymously()).user;}}
-    const ref=db.collection('noite').doc(c),snap=await ref.get();if(!snap.exists||snap.data().ativa!==true)throw new Error('Mesa não encontrada ou encerrada.');
+    const snap=await ref.get();if(!snap.exists||snap.data().ativa!==true)throw new Error('Mesa não encontrada ou encerrada.');
     if(snap.data().caseId&&snap.data().caseId!=='casa-da-costa')throw new Error('Esse código pertence a outro caso do MOSAICO.');
-    await ref.collection('jogadores').doc(user.uid).set({nome:name.slice(0,60),personagem:'',forma,pronto:false,entrouMs:Date.now(),votos:0,moedas:9,total:0,atualizadoEmMs:Date.now(),mestre:!!asMaster},{merge:true});
-    role=asMaster?'master':'guest';ownPlayer={id:user.uid,nome:name.slice(0,60),forma,pronto:false,mestre:!!asMaster};
-    localScreen='objective';listen();renderObjective();
+    // Na reentrada, nome, hora de ingresso e placar já pertencem à sala.
+    const ficha=ref.collection('jogadores').doc(user.uid),anterior=await ficha.get();
+    const perfil=anterior.exists?anterior.data():{nome:name.slice(0,60),personagem:'',forma,pronto:false,entrouMs:Date.now(),votos:0,moedas:9,total:0,mestre:!!asMaster};
+    const dados={forma,atualizadoEmMs:Date.now()};
+    if(anterior.exists)await ficha.update(dados);
+    else await ficha.set({...perfil,...dados,preparacao:{local:armazenamentoDisponivel()}});
+    role=asMaster?'master':'guest';ownPlayer={...perfil,...dados,id:user.uid};
+    verificacao={estado:'inicial',hora:0};
+    renderObjective();listen();
   }catch(e){renderJoin(asMaster,'Não foi possível entrar. '+((e&&e.message)||e));}
 }
 
@@ -120,57 +138,132 @@ function renderObjective(){
   document.getElementById('objectiveOk').onclick=()=>{localScreen='preparation';renderPreparation();};
 }
 
+// O lobby desta versão não usa telão nem caixa de mensagens privadas.
+// Registra apenas a disponibilidade do armazenamento ao ingressar na sala.
+function armazenamentoDisponivel(){
+  const chave='mosaico:teste:'+Date.now()+':'+Math.random();
+  try {
+    localStorage.setItem(chave,'1');
+    const ok=localStorage.getItem(chave)==='1';
+    localStorage.removeItem(chave);
+    return ok;
+  } catch {return false;}
+}
+let verificacao={estado:'inicial',hora:0},expiraVerificacao;
+function estadoDaRede(){
+  if(navigator.onLine===false)return 'semrede';
+  if(verificacao.estado==='ok'&&Date.now()-verificacao.hora>=60000)return 'antiga';
+  return verificacao.estado;
+}
+function pintarVerificacao(){
+  const alvo=document.getElementById('verificarRede');
+  if(!alvo||role!=='master')return;
+  const estado=estadoDaRede();
+  const mensagens={
+    inicial:'Abra para conferir o acesso ao servidor.',
+    lendo:'Consultando a sala…',
+    semrede:'Sem rede. Confira a conexão e tente de novo.',
+    falha:'O servidor não confirmou a sala. Confira a rede e tente de novo.',
+    antiga:'A última leitura tem pelo menos um minuto. Verifique de novo.',
+    ok:'O servidor confirmou a sala há menos de um minuto.'
+  };
+  alvo.textContent=mensagens[estado];
+  alvo.dataset.ativo=estado==='ok'?'sim':'nao';
+  document.getElementById('verificarAgora').disabled=estado==='lendo';
+  document.getElementById('verificarLocal').textContent=armazenamentoDisponivel()
+    ?'Armazenamento local disponível neste aparelho.'
+    :'Este aparelho pode perder anotações ao recarregar. Libere o armazenamento antes de jogar.';
+}
+async function verificarSala(){
+  if(role!=='master'||localScreen!=='preparation'||!salaOpen||verificacao.estado==='lendo')return;
+  const solicitado=roomCode;
+  const rodada={estado:'lendo',hora:0};
+  verificacao=rodada;
+  clearTimeout(expiraVerificacao);
+  pintarVerificacao();
+  let tempo;
+  try{
+    if(navigator.onLine===false)throw new Error();
+    const sala=await Promise.race([
+      db.collection('noite').doc(solicitado).get({source:'server'}),
+      new Promise((_,falhar)=>{tempo=setTimeout(falhar,6000)})
+    ]);
+    const dados=sala.exists&&sala.data();
+    if(!dados||!dados.ativa||dados.fase!=='sala'||dados.mestreUid!==auth.currentUser?.uid||
+      sala.metadata?.fromCache||sala.metadata?.hasPendingWrites)throw new Error();
+    rodada.estado='ok';rodada.hora=Date.now();
+  }catch{rodada.estado='falha';}
+  finally{clearTimeout(tempo);}
+  if(verificacao!==rodada||solicitado!==roomCode||localScreen!=='preparation')return;
+  pintarVerificacao();
+  if(rodada.estado==='ok')expiraVerificacao=setTimeout(pintarVerificacao,60000);
+}
+window.addEventListener('offline',()=>{
+  verificacao={estado:'inicial',hora:0};pintarVerificacao();
+});
+window.addEventListener('online',verificarSala);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)pintarVerificacao();});
+function painelVerificacao(){
+  const aptos=players.filter(p=>p.preparacao?.local===true).length;
+  const restritos=players.filter(p=>p.preparacao?.local===false).length;
+  const desconhecidos=players.length-aptos-restritos;
+  return `<details class="room-accordion room-check" id="verificarSala">
+    <summary>Antes de começar · ${readyCount()} de ${players.length} prontos</summary>
+    <div>
+      <p><b>Conexão</b> <span role="status" id="verificarRede"></span></p>
+      <p id="verificarLocal"></p>
+      <p><b>Aparelhos na entrada</b> · ${aptos} com armazenamento local disponível${restritos?' · '+restritos+' com restrição':''}${desconhecidos?' · '+desconhecidos+' sem diagnóstico':''}.</p>
+      <p>O botão de prontidão registra a escolha de cada pessoa. Confirme se todos ainda estão na sala.</p>
+      <p>Esta partida usa as telas individuais, sem telão nem mensagens privadas. Confira o som da abertura no aparelho do Mestre.</p>
+      <button class="btn btn-ghost" type="button" id="verificarAgora">Verificar de novo</button>
+    </div></details>`;
+}
+
 function renderPreparation(){
+  const overlay=document.querySelector('.room-sala-overlay');
+  const scroll=overlay?.scrollTop||0;
+  const abertos=overlay&&Array.from(overlay.querySelectorAll('details'),el=>el.open);
+  const foco=overlay?.contains(document.activeElement)?document.activeElement.id:'';
   localScreen='preparation';const me=myPlayer();const ready=!!(me&&me.pronto);
   base('RODADA ATUAL','Preparação da mesa',`<div class="room-prep"><span class="room-subeyebrow">VOCÊ ESTÁ NA CASA</span><div class="room-candle">🕯️</div><h3>${ready?'A casa vai começar.':'A casa já decidiu.'}</h3><p>${ready?'Mantenha o celular com você e proteja sua tela. Ele mostrará as instruções quando chegar a sua vez.':'Você ainda não sabe qual fragmento será decisivo nesta noite. Vai descobrir durante a partida.'}</p>${ready?'':`<button class="btn btn-gold" id="ready">Estou pronto para jogar</button>`}<div class="room-ready-count">${readyCount()} de ${players.length||1} já estão prontos.</div></div><div class="room-bottom"><button class="room-bottom-btn" id="caseBtn">🔎 Caso</button>${role==='master'?'<button class="room-bottom-btn room-sala-btn" id="salaBtn">Sala</button>':''}</div>${role==='master'&&salaOpen?salaPanel():''}`,'room-preparation');
   if(!ready)document.getElementById('ready').onclick=markReady;
   if(role==='master')document.getElementById('salaBtn').onclick=()=>{salaOpen=!salaOpen;renderPreparation()};
   const close=document.getElementById('closeSala');if(close)close.onclick=()=>{salaOpen=false;renderPreparation()};
   const start=document.getElementById('startGame');if(start)start.onclick=startGame;
+  const painel=document.getElementById('verificarSala');
+  if(painel){
+    const novo=document.querySelector('.room-sala-overlay');
+    if(abertos)novo.querySelectorAll('details').forEach((el,i)=>{el.open=!!abertos[i]});
+    painel.ontoggle=()=>{if(painel.open&&estadoDaRede()==='inicial')verificarSala()};
+    document.getElementById('verificarAgora').onclick=verificarSala;
+    pintarVerificacao();
+    if(foco)document.getElementById(foco)?.focus({preventScroll:true});
+    novo.scrollTop=scroll;
+  }
 }
-async function markReady(){const u=auth.currentUser;if(!u)return;await db.collection('noite').doc(roomCode).collection('jogadores').doc(u.uid).update({pronto:true,atualizadoEmMs:Date.now()});ownPlayer=Object.assign({},ownPlayer,{pronto:true});renderPreparation();}
+async function markReady(){const u=auth.currentUser;if(!u)return;await db.collection('noite').doc(roomCode).collection('jogadores').doc(u.uid).update({pronto:true,atualizadoEmMs:Date.now()});ownPlayer=Object.assign({},ownPlayer,{pronto:true});if(localScreen==='preparation')renderPreparation();}
 function salaPanel(){
-  const list=players.map(p=>`<div class="room-player"><span>${esc(p.nome||'Jogador')}</span><span>${p.pronto?'pronto':'aguardando'}</span></div>`).join('')||'<div class="room-empty">Nenhum participante conectado.</div>';
-  return `<div class="room-sala-overlay"><div class="room-sala-panel"><div class="room-sala-head"><div><span class="eyebrow">MESTRE · PREPARAÇÃO DA MESA</span><h2>Sala</h2><p class="muted">${ritmo==='conduzido'?'Ritmo conduzido pelo mestre':'Ritmo automático'}</p></div><button class="btn btn-ghost room-close" id="closeSala">Fechar</button></div><details open class="room-accordion room-action"><summary>Ação do mestre necessária</summary><div><button class="btn btn-gold" id="startGame" ${allReady()?'':'disabled'}>Começar</button></div></details><details class="room-accordion"><summary>Código e QR da sala</summary><div><div class="room-code"><strong>${esc(roomCode)}</strong></div><div class="room-qr">${qrSvg()}</div></div></details><details class="room-accordion"><summary>Participantes · ${players.length}</summary><div class="room-players">${list}</div></details></div></div>`;
+  const list=players.map(p=>`<div class="room-player"><span>${esc(p.nome||'Jogador')}</span><span>${p.pronto?'pronto':'aguardando'}${p.preparacao?.local===false?' · armazenamento restrito':''}</span></div>`).join('')||'<div class="room-empty">Nenhum participante conectado.</div>';
+  return `<div class="room-sala-overlay"><div class="room-sala-panel"><div class="room-sala-head"><div><span class="eyebrow">MESTRE · PREPARAÇÃO DA MESA</span><h2>Sala</h2><p class="muted">${ritmo==='conduzido'?'Ritmo conduzido pelo mestre':'Ritmo automático'}</p></div><button class="btn btn-ghost room-close" id="closeSala">Fechar</button></div>${painelVerificacao()}<details open class="room-accordion room-action"><summary>Ação do mestre necessária</summary><div><button class="btn btn-gold" id="startGame" ${allReady()?'':'disabled'}>Começar</button></div></details><details class="room-accordion"><summary>Código e QR da sala</summary><div><div class="room-code"><strong>${esc(roomCode)}</strong></div><div class="room-qr">${qrSvg()}</div></div></details><details class="room-accordion"><summary>Participantes · ${players.length}</summary><div class="room-players">${list}</div></details></div></div>`;
 }
-async function startGame(){if(!allReady())return;await db.collection('noite').doc(roomCode).update({fase:'dossie',iniciadaEmMs:Date.now()});}
+async function startGame(){if(!allReady())return;await db.collection('noite').doc(roomCode).update({fase:'dossie',modsFeitos:[],iniciadaEmMs:Date.now()});}
 
 function listen(){
+  pararPresenca?.();
+  const codigo=roomCode;
+  moduloSalas().then(m=>{
+    if (codigo===roomCode) pararPresenca=m.manterPresenca(CFG.projectId,auth.currentUser,'noite',codigo);
+  }).catch(()=>{});
   if(unsubRoom)unsubRoom();if(unsubPlayers)unsubPlayers();const ref=db.collection('noite').doc(roomCode);
-  unsubRoom=ref.onSnapshot(s=>{roomData=s.exists?s.data():null;if(!roomData){renderMenu();return;}if(roomData.fase!=='sala'){launchOnline();return;}if(localScreen==='preparation')renderPreparation();});
-  unsubPlayers=ref.collection('jogadores').orderBy('entrouMs').onSnapshot(s=>{players=s.docs.map(d=>({id:d.id,...d.data()}));ownPlayer=myPlayer();if(localScreen==='preparation')renderPreparation();});
+  unsubRoom=ref.onSnapshot(s=>{roomData=s.exists?s.data():null;if(!roomData?.ativa)pararPresenca?.();if(!roomData){renderMenu();return;}if(roomData.fase!=='sala'){launchOnline();return;}if(localScreen==='preparation')renderPreparation();});
+  unsubPlayers=ref.collection('jogadores').orderBy('entrouMs').onSnapshot(s=>{players=s.docs.map(d=>({...d.data(),id:d.id}));ownPlayer=myPlayer();if(localScreen==='preparation')renderPreparation();});
 }
-/* A ABERTURA É OBRIGATÓRIA, e toca num APARELHO SÓ (03/09/2026).
-   A Noite da Casa não tinha abertura nenhuma: o dossiê simplesmente aparecia.
-   Ganhou uma, e por algumas horas ela tocava em TODOS os telefones — o que
-   numa sala vira eco de oito aparelhos defasados, cada um com o próprio
-   atraso de rede e de toque.
-
-   A regra do Mario: com telão passa no telão; sem telão, no aparelho do
-   Mestre; no Solo, no próprio. O pressuposto é uma sala e um som, não um som
-   por pessoa. A Noite da Casa é sem-telão por decisão escrita (modo fixo em
-   três lugares), então aqui é sempre o Mestre.
-
-   Quem não é o Mestre não fica sem nada: espera, vendo que a casa está
-   falando, e entra quando a sala avisa que acabou. É o mesmo desenho do
-   AGUARDE da Mesa. Sem isso o convidado começaria a jogar por cima da
-   narração alheia.
-
-   `abertura-casa.js` mora na RAIZ: tudo em v2/ é apagado e recopiado a cada
-   publicação, e só mosaico-web/public/ sobrevive. De /Dragon/jogos/casa-da-costa/a-noite/, ../ cai em
-   /Dragon/. Se ela não carregar, o jogo entra assim mesmo — clima nunca
-   segura a mesa. */
 function aguardarAbertura(seguir){
-  /* Pelo `base` da própria casca: classe inventada aqui sairia sem estilo
-     nenhum, porque room.css não conhece nome que não passou por ele. */
   base('A CASA DA COSTA','A casa está falando',
     '<p class="lead">A abertura está tocando no aparelho de quem abriu a mesa. '+
     'Ouça daí — a sua tela entra sozinha quando ela terminar.</p>');
   let pronto=false;
   const entra=()=>{if(pronto)return;pronto=true;seguir()};
-  /* Duas saídas, e as duas precisam existir: a sala avisando que acabou, e um
-     teto de tempo. Um convidado preso porque o Mestre fechou a aba no meio da
-     narração é o mesmo travamento que a Mesa levou meses para descobrir. */
   const un=db.collection('noite').doc(roomCode).onSnapshot(s=>{
     const d=s.exists?s.data():null;
     if(d&&d.abertura&&d.abertura.concluida){un();entra()}
@@ -188,18 +281,20 @@ function comAbertura(seguir){
   const conduzo=!sala||!sala.online||sala.role==='master';
   if(!conduzo){aguardarAbertura(seguir);return}
   const a=document.createElement('script');
-  a.src='../../../abertura-casa.js?v=20260915-audio-cta';
+  a.src='../abertura-casa.js?v=20260917-video-so';
   a.onload=()=>window.MosaicoAberturaCasa.mostrar(()=>{marcarAberturaConcluida();seguir()});
   a.onerror=()=>{console.error('MOSAICO: abertura não carregou.');marcarAberturaConcluida();seguir()};
   document.head.appendChild(a);
 }
 function launchOnline(){
   if(window.__MOSAICO_NOITE_LAUNCHED)return;window.__MOSAICO_NOITE_LAUNCHED=true;
+  localScreen='jogo';
+  history.replaceState(null,'',joinUrl());
   window.MosaicoSala={online:true,role,roomCode,roomData,players,auth,db};const id=roomData.partidaId||'sete',idx=ORDEM.indexOf(id);
-  try{localStorage.setItem(ROT,ORDEM[(idx-1+ORDEM.length)%ORDEM.length]);localStorage.removeItem('mosaico_noite_costa_auto');}catch(e){}
-  root.innerHTML='';comAbertura(()=>{const s=document.createElement('script');s.src='noite-auto.js?v=20260902-tecnica';document.body.appendChild(s)});
+  try{localStorage.setItem(ROT,ORDEM[(idx-1+ORDEM.length)%ORDEM.length]);}catch(e){}
+  root.innerHTML='';comAbertura(()=>{const s=document.createElement('script');s.src='noite-auto.js?v=20261217-r8';document.body.appendChild(s)});
 }
-function launchLocal(){window.__MOSAICO_NOITE_LAUNCHED=true;root.innerHTML='';comAbertura(()=>{const s=document.createElement('script');s.src='noite-auto.js?v=20260902-tecnica';document.body.appendChild(s)});}
+function launchLocal(){window.__MOSAICO_NOITE_LAUNCHED=true;root.innerHTML='';comAbertura(()=>{const s=document.createElement('script');s.src='noite-auto.js?v=20261217-r8';document.body.appendChild(s)});}
 window.addEventListener('beforeunload',()=>{if(unsubRoom)unsubRoom();if(unsubPlayers)unsubPlayers();});
 init();
 })();

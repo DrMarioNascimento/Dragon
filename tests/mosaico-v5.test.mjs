@@ -9,12 +9,47 @@ test("de 4 pessoas em diante nenhum Fragmento fica sozinho",()=>{for(let n=4;n<=
 test("mesas de 1 a 3 formam um único Fragmento compartilhado",()=>{assert.deepEqual(V5.tamanhosNucleos(1),[1]);assert.deepEqual(V5.tamanhosNucleos(2),[2]);assert.deepEqual(V5.tamanhosNucleos(3),[3])});
 test("acima de 12 pessoas a distribuição é recusada",()=>{assert.throws(()=>V5.distribuirNucleos(Array.from({length:13},(_,i)=>({id:'j'+i,entrouMs:i}))),/1 a 12/)});
 test("a distribuição respeita ordem de chegada",()=>{const s=V5.distribuirNucleos([{id:'c',entrouMs:300},{id:'a',entrouMs:100},{id:'e',entrouMs:500},{id:'b',entrouMs:200},{id:'d',entrouMs:400}]);assert.deepEqual(s.map(x=>x.id),['a','b','c','d','e']);assert.deepEqual(s.map(x=>x.nucleo),[1,1,1,2,2])});
-test("quem erra a principal não pontua no Tempo",()=>{const p=V5.pontosTempo([{id:'a',suspeitoCorreto:false,submetidoMs:10},{id:'b',suspeitoCorreto:true,submetidoMs:20}]);assert.equal(p.a,0);assert.equal(p.b,29)});
-test("envios dentro de três segundos dividem a faixa",()=>{const p=V5.pontosTempo([{id:'a',suspeitoCorreto:true,submetidoMs:0},{id:'b',suspeitoCorreto:true,submetidoMs:1000},{id:'c',suspeitoCorreto:true,submetidoMs:10000}]);assert.equal(p.a,27);assert.equal(p.b,27);assert.equal(p.c,23)});
-test("a partir do sétimo a faixa de Tempo estabiliza",()=>{const p=V5.pontosTempo(Array.from({length:8},(_,i)=>({id:'j'+i,suspeitoCorreto:true,submetidoMs:i*60000})));assert.equal(p.j6,11);assert.equal(p.j7,11)});
-test("Qualidade é proporcional ao teto 13",()=>{assert.equal(V5.pontosQualidade(4,false),0);assert.equal(V5.pontosQualidade(0,true),0);assert.equal(V5.pontosQualidade(1,true),3);assert.equal(V5.pontosQualidade(2,true),7);assert.equal(V5.pontosQualidade(3,true),10);assert.equal(V5.pontosQualidade(4,true),13)});
-test("Qualidade respeita quantidade variável de secundários",()=>{assert.equal(V5.pontosQualidade(1,true,3),4);assert.equal(V5.pontosQualidade(2,true,3),9);assert.equal(V5.pontosQualidade(3,true,3),13)});
-test("Qualidade não passa do teto",()=>{assert.equal(V5.pontosQualidade(9,true),13);assert.equal(V5.pontosQualidade(-3,true),0)});
+// As pistas secundárias valem até 24. A principal vale 10 e sua sustentação,
+// mais 6. Até 2 pontos de tempo desempatam deduções da mesma qualidade.
+const envio = (id, submetidoMs, extra = {}) => ({
+  id, submetidoMs, respostaPrincipalCorreta: true, sustentada: true,
+  camposCorretos: 4, totalSecundarios: 4, ...extra
+});
+test("Tempo só premia a principal correta, sustentada e com envio registrado", () => {
+  const p=V5.pontosTempo([
+    envio('a',100,{respostaPrincipalCorreta:false,suspeitoCorreto:true}),
+    envio('b',200,{sustentada:false}), envio('c',0), envio('d',9000),
+    {...envio('legado',10000),respostaPrincipalCorreta:undefined,suspeitoCorreto:true}
+  ]);
+  assert.deepEqual(p,{a:0,b:0,c:0,d:2,legado:2});
+});
+test("a janela de três segundos inclui o limite e exclui o milissegundo seguinte", () => {
+  const pontos=V5.pontosTempo([envio('tarde',4001),envio('primeiro',1000),envio('limite',4000)]);
+  assert.deepEqual(pontos,{tarde:0,primeiro:2,limite:2});
+});
+test("Tempo compara o mesmo número de acertos e de campos, mesmo em turmas maiores", () => {
+  const grupo=Array.from({length:8},(_,i)=>envio('j'+i,100+i*60000));
+  const pontos=V5.pontosTempo([...grupo,envio('tres',700000,{camposCorretos:3}),
+    envio('outra',900000,{camposCorretos:3,totalSecundarios:3})]);
+  assert.equal(pontos.j0,2);
+  for(let i=1;i<grupo.length;i++)assert.equal(pontos['j'+i],0);
+  assert.equal(pontos.tres,2);
+  assert.equal(pontos.outra,2);
+});
+test("Qualidade separa campos corretos, resposta principal e sustentação", () => {
+  assert.equal(V5.pontosQualidade(4,false,4,true),24);
+  assert.equal(V5.pontosQualidade(0,true,4,false),10);
+  assert.deepEqual([0,1,2,3,4].map(n=>V5.pontosQualidade(n,true,4,true)),[16,22,28,34,40]);
+});
+test("Qualidade é proporcional ao número de campos secundários e arredonda o resultado", () => {
+  assert.deepEqual([1,2,3].map(n=>V5.pontosQualidade(n,true,3,true)),[24,32,40]);
+  assert.equal(V5.pontosQualidade(2,false,5,false),10);
+});
+test("Qualidade limita os acertos e preserva o teto de 40", () => {
+  assert.equal(V5.pontosQualidade(9,true,4,true),40);
+  assert.equal(V5.pontosQualidade(-3,false,4,true),0);
+  assert.equal(V5.pontosQualidade(4,true),34);
+});
 test("moedas guardadas seguem escala",()=>{for(const [m,p] of [[9,8],[12,8],[7,7],[5,5],[3,3],[1,1],[0,0],[-4,0]])assert.equal(V5.pontosMoedas(m),p)});
 test("Confiabilidade reage à qualidade e preço",()=>{assert.equal(V5.pontosConfiabilidade([{vendedorId:'a',status:'comprada',qualidade:'boa',faixaPreco:'baixo'}],'a'),3);assert.equal(V5.pontosConfiabilidade([{vendedorId:'a',status:'comprada',qualidade:'ruim',faixaPreco:'alto'}],'a'),-3)});
 test("Confiabilidade fica entre -7 e 7",()=>{const m=(q,f)=>Array.from({length:10},()=>({vendedorId:'a',status:'comprada',qualidade:q,faixaPreco:f}));assert.equal(V5.pontosConfiabilidade(m('boa','baixo'),'a'),7);assert.equal(V5.pontosConfiabilidade(m('ruim','alto'),'a'),-7)});
@@ -50,7 +85,7 @@ test("mesa sem registro de tempo continua somando",()=>{
 test("os seis componentes no teto somam exatamente 100",()=>{
   const [l]=V5.calcular({
     jogadores:[{id:'a',nome:'Ana',moedas:9}],
-    deducoes:[{id:'a',suspeitoCorreto:true,camposCorretos:4,submetidoMs:0,usouPistaAdquirida:true}],
+    deducoes:[envio('a',9500,{usouPistaAdquirida:true})],
     /* Economia só encosta em 20 com confiabilidade do mercado: 8 de moedas
        guardadas mais 5 de gasto acertando, mais 7 de vender pista boa barato.
        Sem vender nada o componente para em 13. */
@@ -58,7 +93,7 @@ test("os seis componentes no teto somam exatamente 100",()=>{
     coopColetiva:{a:20},coopIndividual:{a:20},
     performance:{a:5},sensorial:{a:[40000,50000]}
   });
-  assert.deepEqual({...l.componentes},{tempo:29,qualidade:13,cooperacao:28,economia:20,sensorial:5,performance:5});
+  assert.deepEqual({...l.componentes},{tempo:2,qualidade:40,cooperacao:28,economia:20,sensorial:5,performance:5});
   assert.equal(l.total,100,"o placar deixou de caber em 100");
 });
 

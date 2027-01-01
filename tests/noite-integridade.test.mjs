@@ -19,6 +19,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { createContext, runInContext } from "node:vm";
 import assert from "node:assert/strict";
 
 const pasta = new URL("../jogos/a-manha-do-carro-forte/a-noite/", import.meta.url);
@@ -81,7 +82,7 @@ test("todo script que a página pede compila, venha de onde vier", () => {
    padrão da Mesa. A página da Noite falava com o projeto errado e anunciava
    um evento que ninguém escutava. */
 test("a sala lê a configuração da página mesmo sendo um módulo", () => {
-  const sala = readFileSync(new URL("../../../firebase-room.js", pasta), "utf8");
+  const sala = ler("../firebase-room.js");
   assert.ok(
     sala.includes("document.currentScript||"),
     "firebase-room.js voltou a depender só de document.currentScript, que é null em módulo"
@@ -237,25 +238,101 @@ test("a frase que os bots escrevem chega ao diário", () => {
   );
 });
 
+/* Executa o núcleo publicado com a DOM mínima para as escolhas iniciais.
+   Cada aparelho começa com seu próprio armazenamento e relógio parado. */
+function aparelho(sala = { local: true }, search = "") {
+  const elementos = new Map();
+  function elemento(id) {
+    if (!elementos.has(id)) elementos.set(id, {
+      id, dataset: {}, style: {}, classList: { add() {}, remove() {}, toggle() {}, contains: () => true },
+      showModal() { this.open = true; }, close() { this.open = false; },
+      querySelectorAll: () => [], querySelector: elemento, addEventListener() {}
+    });
+    return elementos.get(id);
+  }
+  function storage() {
+    const dados = new Map();
+    return {
+      getItem: key => dados.get(key) ?? null,
+      setItem: (key, value) => dados.set(key, String(value)),
+      removeItem: key => dados.delete(key)
+    };
+  }
+  const ritmo = elemento("ritmo"), telaRitmo = elemento("telaRitmo");
+  telaRitmo.dataset.screen = "pace";
+  telaRitmo.classList.toggle = (classe, ativa) => { if (classe === "active") telaRitmo.ativa = ativa; };
+  ritmo.dataset.pace = "60";
+  const dom = {
+    URL, URLSearchParams, location: { search }, MOSAICO_ROOM: sala,
+    localStorage: storage(), sessionStorage: storage(),
+    document: {
+      getElementById: elemento, querySelector: elemento,
+      querySelectorAll(seletor) {
+        if (seletor === "[data-pace]") return [ritmo];
+        if (seletor === ".screen") return [telaRitmo];
+        return [];
+      }
+    },
+    scrollTo() {}, addEventListener() {}, clearInterval() {},
+    setInterval(fn) { dom.tick = fn; }, inicios: 0
+  };
+  for (const id of [
+    "reabrirNoite", "verMinuta", "abrirCaderno", "horaAta", "avisoAta", "turnPlayer", "turnTimer",
+    "coins", "questionGrid", "enterBtn", "scoreBtn", "drawerClose", "modalClose", "infoBtn",
+    "gameNature", "gameTitle", "questionBanner", "fields", "handCount", "hand", "opponents",
+    "paceTitle", "paceQuestion", "modalBody", "modalTitle", "modalKicker"
+  ]) dom[id] = elemento(id);
+  dom.window = dom;
+  const contexto = createContext(dom);
+  const executar = codigo => runInContext(codigo, contexto);
+  for (const nome of ["../a-mesa/variacoes-carro-dados.js", "../a-mesa/variacoes-carro.js", "ata.js", "game-fixed.js"])
+    executar(ler(nome));
+  // O teste termina quando a partida começa, antes de distribuir os fragmentos.
+  executar("setup = () => window.inicios++");
+  return { dom, executar, elemento };
+}
+
+/* Só o transporte do Firestore é substituído. A escolha, gravação e retomada
+   da pauta são as do próprio módulo da sala. */
+function emSala(role, partida = {}) {
+  const aparelhoDaSala = aparelho({ code: "ABC123", players: [{}, {}, {}], role, room: { partida } });
+  const { dom, executar } = aparelhoDaSala;
+  const escritas = [];
+  Object.assign(dom, {
+    getApps: () => [{ name: "dragon-noite" }], getFirestore: () => ({}), doc: () => ({}),
+    onSnapshot(ref, receber) {
+      dom.atualizar = partida => receber({ exists: () => true, data: () => ({ partida }) });
+    },
+    updateDoc: async (ref, patch) => { escritas.push(patch); }
+  });
+  const modulo = ler("sala-partida.js").replace(/^import [^;]+;/gm, "");
+  executar(`(() => { ${modulo} })()`);
+  return { ...aparelhoDaSala, escritas };
+}
+const processar = () => new Promise(resolve => setImmediate(resolve));
+
 /* O indicador de VEZ mostra o nome de quem joga — "Você", "Bot Cauteloso" —
    e é dele que os bots leem de quem é a vez. As duas pontas são o mesmo
    texto: se `next()` escrever um nome que `slotFrom` não reconhece, ela
    devolve 0, nenhum bot se identifica, e a mesa congela na primeira jogada
    deles sem erro nenhum no console. */
 test("quem escreve a vez e quem lê a vez falam a mesma língua", () => {
-  assert.ok(
-    contem(ler("game-fixed.js"), "turnPlayer.textContent = actorName()"),
-    "o indicador de vez voltou a ser Arquivo NN e discorda do resto da tela"
-  );
-  const bots = ler("solo-bots.js");
-  assert.ok(
-    contem(bots, "b.name === t"),
-    "slotFrom só entende Arquivo NN: com nome de bot na vez, a mesa congela"
-  );
-  assert.ok(
-    bots.includes("voc[eê]"),
-    "slotFrom não reconhece 'Você' como o primeiro dossiê: sua própria vez some"
-  );
+  const { dom, executar, elemento } = aparelho({ local: true }, "?soloLab=1");
+  dom.MosaicoCore = undefined; // aqui só lemos a vez, sem distribuir as mãos
+  executar(ler("solo-bots.js"));
+  executar("state.opponents = MosaicoSoloBots.bots.map(b => ({ name: b.name }))");
+  dom.turnTimer.textContent = "00:30";
+  const { bots, events } = dom.MosaicoSoloBots;
+  assert.ok(bots.length > 0);
+  for (const { slot, name } of [{ slot: 1, name: "Você" }, ...bots]) {
+    executar(`state.turn = ${slot - 1}; mostrarVez()`);
+    assert.equal(dom.turnPlayer.textContent, name);
+    dom.tick();
+    assert.equal(elemento("hudTurn").textContent, name);
+    if (slot > 1) assert.equal(events.at(-1)?.bot, name, "o bot da vez não entrou em ação");
+  }
+  executar("state.turn = 0; state.reserva = {}; mostrarVez()");
+  assert.equal(dom.turnPlayer.textContent, "Em espera");
 });
 
 /* Seção 5 do PADRAO-SALA-MULTIPLAYER: "qualquer pergunta, cenário ou variante
@@ -265,50 +342,65 @@ test("quem escreve a vez e quem lê a vez falam a mesma língua", () => {
    numa sala de oito eram oito perguntas diferentes. O sorteio local continua
    existindo, e deve: é o certo no ensaio, onde não há sala. O que não pode
    voltar é ele ser o único caminho. */
-test("a pergunta da noite é perguntada à sala antes de ser sorteada", () => {
-  const nucleo = ler("game-fixed.js");
-  const consulta = semEspacos(nucleo).indexOf("window.MosaicoSalaPartida");
-  const sorteio = semEspacos(nucleo).indexOf(semEspacos("ids[Math.floor(Math.random() * ids.length)]"));
-  assert.ok(consulta >= 0, "o núcleo voltou a sortear sem perguntar à sala");
-  assert.ok(sorteio >= 0, "o sorteio local sumiu: o ensaio neste aparelho fica sem pergunta");
-  assert.ok(consulta < sorteio, "o sorteio local acontece antes de consultar a sala e vence a pergunta congelada");
+test("a pergunta da noite é perguntada à sala antes de ser sorteada", async () => {
+  const mestre = emSala("master");
+  mestre.executar("chooseQuestionAutomatically()");
+  await processar();
+  assert.equal(mestre.escritas.length, 1);
+  const pauta = mestre.escritas[0];
+  const pergunta = pauta["partida.pergunta"], variacao = pauta["partida.variacao"];
+  assert.equal(pauta["partida.jogadores"], 3);
+  assert.ok(mestre.dom.CARRO_VARIACOES.variacoes[variacao]);
+  assert.equal(mestre.executar("state.question"), pergunta);
+  assert.equal(mestre.elemento("telaRitmo").ativa, true);
+  await mestre.elemento("ritmo").onclick();
+  assert.equal(mestre.escritas[1]["partida.ritmo"], 60);
+  assert.equal(mestre.dom.inicios, 1);
 
-  const sala = ler("sala-partida.js");
-  for (const campo of ["'partida.pergunta'", "'partida.jogadores'", "'partida.ritmo'"]) {
-    assert.ok(sala.includes(campo), `sala-partida.js não grava mais ${campo} no documento da sala`);
-  }
-  assert.ok(
-    contem(sala, "if (estado.pergunta) return Promise.resolve"),
-    "a pauta deixou de ser idempotente: reconectar volta a re-sortear"
-  );
-  assert.ok(
-    contem(sala, "if (estado.ritmo) return Promise.resolve"),
-    "o ritmo deixou de ser idempotente: reconectar volta a redefinir o relógio da mesa"
-  );
+  const volta = emSala("master", { pergunta, variacao, jogadores: 3, ritmo: 60 });
+  volta.executar("Math.random = () => { throw Error('novo sorteio na retomada') }; chooseQuestionAutomatically()");
+  await processar();
+  assert.equal(volta.executar("state.question"), pergunta);
+  assert.equal(volta.executar("state.variacao"), variacao);
+  assert.equal(volta.executar("state.pace"), 60);
+  assert.equal(volta.dom.inicios, 1);
+  assert.ok(!volta.elemento("telaRitmo").ativa);
+  assert.equal(await volta.dom.MosaicoSalaPartida.definirRitmo(30), 60);
+  assert.deepEqual(volta.escritas, []);
+
+  const ensaio = aparelho();
+  ensaio.executar("state.abrirDeNovo = 'v01'; let sorteios = 0; Math.random = () => { sorteios++; return 0 }; chooseQuestionAutomatically()");
+  const primeira = ensaio.executar("state.question");
+  assert.ok(primeira);
+  assert.ok(ensaio.executar("sorteios > 0"), "o ensaio precisa sortear no aparelho");
+  ensaio.executar("chooseQuestionAutomatically()");
+  assert.notEqual(ensaio.executar("state.question"), primeira, "o ensaio não deve repetir a última pauta");
+  assert.ok(ensaio.dom.paceTitle.textContent);
 });
 
 /* Numa sala, quantos investigadores há e quanto tempo cada mão dura são fatos
    da mesa, não preferências de aparelho. Os dois apareciam como escolha em
    todo telefone, inclusive no do convidado, e cada um só mexia na partida
    local de quem tocou — enfeite que parecia comando. */
-test("o convidado não escolhe o que é da mesa", () => {
-  const nucleo = ler("game-fixed.js");
-  assert.ok(
-    contem(nucleo, "if (sala.mestre) return mostrarRitmo()"),
-    "a tela de ritmo voltou a aparecer para o convidado"
-  );
-  assert.ok(
-    contem(nucleo, "sala.ritmo().then("),
-    "o convidado não espera mais o ritmo do Mestre: cada mesa volta a correr num relógio próprio"
-  );
-  assert.ok(
-    contem(nucleo, "if (jogadores) state.players = jogadores"),
-    "o número de investigadores voltou a sair do seletor local em vez da sala"
-  );
-  assert.ok(
-    nucleo.includes("definirRitmo(v)"),
-    "quem escolhe o ritmo não grava mais para a mesa inteira"
-  );
+test("o convidado não escolhe o que é da mesa", async () => {
+  const { dom, executar, elemento, escritas } = emSala("guest");
+  executar("Math.random = () => { throw Error('sorteio no convidado') }; chooseQuestionAutomatically()");
+  dom.atualizar({ pergunta: "peso", jogadores: 4 });
+  await processar();
+  assert.equal(executar("state.question"), null, "sem a variação a pauta está incompleta");
+  const pauta = { pergunta: "peso", jogadores: 4, variacao: "v01" };
+  dom.atualizar(pauta);
+  await processar();
+  assert.equal(executar("state.question"), "peso");
+  assert.equal(executar("state.players"), 4);
+  assert.equal(executar("state.variacao"), "v01");
+  assert.ok(!elemento("telaRitmo").ativa);
+  assert.equal(dom.inicios, 0, "o convidado precisa esperar o ritmo do mestre");
+  dom.atualizar({ ...pauta, ritmo: 60 });
+  await processar();
+  assert.equal(executar("state.pace"), 60);
+  assert.equal(dom.inicios, 1);
+  assert.deepEqual(escritas, []);
   assert.ok(
     ler("index.html").includes("playerField.hidden=true;soloCount.hidden=false"),
     "o seletor de investigadores voltou a aparecer numa sala"
@@ -341,7 +433,7 @@ test("se a sincronia não carregar, o jogo abre mesmo assim", () => {
    A ordem é a correção: autenticar anonimamente, depois ler. Este teste
    guarda a ordem, que é o que se perde numa refatoração distraída. */
 test("o convidado autentica antes de ler a sala", () => {
-  const sala = readFileSync(new URL("../../../firebase-room.js", pasta), "utf8");
+  const sala = ler("../firebase-room.js");
   const inicio = sala.indexOf("async function entrar");
   const fim = sala.indexOf("function ", inicio + 30);
   const corpo = sala.slice(inicio, fim > inicio ? fim : undefined);
@@ -368,7 +460,7 @@ test("o convidado autentica antes de ler a sala", () => {
 test("nenhuma caixa de texto tem a altura pregada", () => {
   const folhas = {
     "styles.css": ler("styles.css"),
-    "carro-forte-terminal.css": readFileSync(new URL("../../../carro-forte-terminal.css", pasta), "utf8")
+    "carro-forte-terminal.css": ler("../carro-forte-terminal.css")
   };
   const caixas = [".intro-copy>p", ".question-banner", ".terminal-body", ".terminal-copy"];
   for (const [nome, css] of Object.entries(folhas)) {
@@ -404,13 +496,22 @@ test("hidden esconde de verdade", () => {
    do dossiê alheio é a tensão da mesa. Para a escolha não ser sorteio, ela
    precisa mostrar quem está ganhando. */
 test("a lista do capturar mostra quem está fechando campos", () => {
-  const nucleo = ler("game-fixed.js");
-  assert.ok(
-    contem(nucleo, "state.lockedBy.values()") && nucleo.includes("fechados"),
-    "a lista do capturar voltou a mostrar todos iguais"
-  );
-  assert.ok(
-    nucleo.includes("${fechados(x.slot)}"),
-    "o número de campos fechados sumiu dos botões de escolha"
-  );
+  const { dom, executar } = aparelho();
+  executar(`
+    state.prazo = state.fimMao = Date.now() + 60000;
+    state.opponents = [
+      { uid: "d1", name: "Ana", hand: ["segredo1"] },
+      { uid: "d2", name: "Ana", hand: ["segredo2"] },
+      { name: "Bot", hand: ["segredo3"] },
+      { uid: "d4", name: "Vazio", hand: [] }
+    ];
+    state.autores = new Map([[0, "d1"], [1, "d1"], [2, "bot-4"]]);
+    capture();
+  `);
+  const html = dom.modalBody.innerHTML;
+  assert.doesNotMatch(html, /Vazio|segredo/);
+  const botoes = html.split("</button>");
+  assert.match(botoes[0], /data-cap="2".*Ana.*2 campos fechados/);
+  assert.match(botoes[1], /data-cap="3".*Ana.*0 campos fechados/);
+  assert.match(botoes[2], /data-cap="4".*Bot.*1 campo fechado/);
 });

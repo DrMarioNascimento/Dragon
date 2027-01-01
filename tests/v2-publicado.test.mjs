@@ -131,14 +131,22 @@ test("os módulos publicados são idênticos aos da fonte", () => {
   }
 });
 
-test("o fallback de SPA é o mesmo documento em três nomes", () => {
+test("as rotas de entrada e de fallback usam a mesma página de acesso", () => {
   const index = readFileSync(join(V2, "index.html"), "utf8");
-  for (const nome of ["404.html", "_shell.html"]) {
+  const fonte = join(RAIZ, "desenvolvimento/casa-da-costa/a-noite/public");
+  assert.equal(index, readFileSync(join(fonte, "noite-shell.html"), "utf8"),
+    "o próximo build substituiria a página de acesso publicada");
+  for (const nome of ["404.html", "_shell.html", "noite-shell.html"]) {
     assert.equal(
       readFileSync(join(V2, nome), "utf8"),
       index,
       `${nome} divergiu do index.html — rota digitada à mão vai quebrar`,
     );
+  }
+  for (const nome of ["/a-noite/acesso.js", "../investigar.js", "../a-mesa/js/criterios-casa.js", "room-shell.js"]) {
+    assert.ok(index.includes(`src="${nome}`), `a página de entrada não inclui ${nome}`);
+    const caminho = join(V2, nome.replace(/^\/a-noite\//, ""));
+    assert.ok(existsSync(caminho), `script ausente na entrada por link direto: ${nome}`);
   }
 });
 

@@ -125,15 +125,18 @@ describe("abertura · Carro Celular / Solo / Telão wiring", () => {
     assert.match(solo, /abrirPercurso3D\(\)\{[\s\S]*percursoEtapa='janela'[\s\S]*phase='percurso3d'/);
     assert.match(solo, /1 \/ 4 · Chegada pela estrada/);
     assert.match(solo, /MOSAICO-26-a-janela-do-norte\.html\?embed=1/);
-    assert.match(solo, /if\(state\.phase==='home'\)[\s\S]*state\.phase='marco';\s*state\.marco='encenacao'/);
+    assert.match(solo, /function abrirMarco\(id\)\{state\.marco=id;state\.phase='marco'/);
+    assert.match(solo, /encenacao:\{[^}]*depois:\(\)=>abrirMarco\('votacao'\)/);
     assert.match(solo, /votacao:\{[^}]*depois:\(\)=>abrirPercurso3D\(\)\}/);
     const startFn = solo.slice(solo.indexOf("function start()"), solo.indexOf("function abrirAnalise()"));
     assert.doesNotMatch(startFn, /mostrarSeletor|htmlAndaime|phase='mosaico'/);
     assert.match(startFn, /abrirMarco\('encenacao'\)/);
     assert.match(solo, /function abrirAnalise\(\)[\s\S]*mostrarSeletor/);
-    const cloud = ler("jogos/casa-da-costa/solo/estado-solo.js");
-    assert.match(cloud, /aplicarIntroIncompleta/);
-    assert.match(cloud, /state\._partidaNova/);
+    const pagina = ler("jogos/casa-da-costa/solo/index.html");
+    assert.match(pagina, /addEventListener\('mosaico-cloud-ready',iniciar,\{once:true\}\)/);
+    assert.match(pagina, /MosaicoAberturaCasa\.mostrar\(carregarJogo\)/);
+    assert.match(pagina, /ab\.onerror=[^}]*carregarJogo\(\)/);
+    assert.match(startFn, /state\._partidaNova=true/);
   });
 });
 

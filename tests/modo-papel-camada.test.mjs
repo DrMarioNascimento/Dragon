@@ -29,11 +29,13 @@ const DOC = ler("documentos/MOSAICO-ACESSIBILIDADE-PAPEIS.md");
 const README = ler("README.md");
 
 describe("hub · histórias e versões", () => {
-  it("apresenta cinco jogos sem o bloco Solo", () => {
-    assert.equal((HUB.match(/<article class="game(?: external-game)?"/g)||[]).length, 5);
+  it("apresenta as oito entradas do catálogo sem oferecer a modalidade Solo", () => {
+    const jogos = [...HUB.matchAll(/<article\s+class="game(?:\s+[^"]*)?"[^>]*\bid="([^"]+)"/g)].map(m => m[1]);
+    assert.deepEqual(jogos, ['dragon-arena','eita-quiz','casa-da-costa','carro-forte',
+      'eco-do-amanha','loop','mosaico-card','mosaico-vila']);
     assert.match(HUB, />A Mesa</);
     assert.match(HUB, />O Impostor</);
-    assert.doesNotMatch(HUB, />Solo<|Ensaiar neste aparelho|lab-ra/);
+    assert.doesNotMatch(HUB, />\s*Solo\s*<|Ensaiar neste aparelho|href="[^"]*\/solo\//i);
   });
   it("abre as entradas organizadas por história e versão", () => {
     /* 14/10/2026: a Casa da Costa mudou para o endereço próprio. */

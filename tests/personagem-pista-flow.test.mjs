@@ -61,7 +61,8 @@ describe("elenco · destaque uma vez", () => {
 
   it("Janela Casa não bloqueia no elenco — a mesa abre o modal antes da encenação", () => {
     assert.equal(/avisoElencoAntesJanela/.test(JANELA), false);
-    assert.match(JANELA, /tarefa-sensor\.js\?v=volume-20261025-auditoria/);
+    const versao = MESA.match(/js\/mosaico-v5\.js\?v=([^"]+)"/)?.[1];
+    assert.ok(versao && JANELA.includes('src="js/tarefa-sensor.js?v=' + versao + '"'));
   });
 
   it("Mesa esconde o mural enquanto o elenco cobre o iframe", () => {

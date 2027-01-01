@@ -4,6 +4,7 @@
  * ficou apontando para mosaico-game / dragon-mesa. Sem este teste, a regressão
  * volta calada: sala num projeto, placar/fecho no outro.
  */
+import { carregarMesa } from './carro-forte-ensaio.mjs';
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
@@ -64,14 +65,24 @@ test("o override v2 de finalizarPartida também aplica totais locais antes do re
   assert.ok(local > calc, "o override v2 publica sem aplicar j.total — telão/pódio zerados no 1º paint");
   assert.ok(fase > local, "o override v2 sobe fase resultado antes dos totais locais");
   assert.match(trecho, /codigoSala/, "o override v2 voltou a depender só de STATE.mesa.codigo");
-  assert.match(
-    MOSAICO_V5,
-    /casa-da-costa-v2\.js\?v=20261011-t4/,
-    "mosaico-v5.js não carrega o v2 com o carimbo atual (o fecho local e a apuração do percurso)",
-  );
+  // Exercitar o carregador em vez de congelar uma data de lançamento.
+  const versao = CASA.match(/js\/mosaico-v5\.js\?v=([^"]+)"/)?.[1];
+  assert.ok(versao);
+  for (const valor of [versao, 'proxima-edicao']) {
+    const scripts = [];
+    const documento = {
+      querySelector: () => null, addEventListener() {},
+      createElement: () => ({ dataset: {} }),
+      head: { appendChild: el => scripts.push(el.src) }
+    };
+    new Function("window", "document", "setTimeout", MOSAICO_V5)(
+      {MOSAICO_VERSAO: valor}, documento, fn => fn()
+    );
+    assert.deepEqual(scripts, ['js/casa-da-costa-v2.js?v=' + valor]);
+  }
 });
 
-test("o rodízio do Carro-Forte sobe para o documento da sala em multiplayer", () => {
+test("o rodízio do Carro-Forte sobe para o documento da sala em multiplayer", async () => {
   assert.match(PAUTA_CF, /partida\.rodizio/, "a pauta não grava partida.rodizio na sala");
   assert.match(PAUTA_CF, /marcarFechadaSala/, "a pauta não expõe marcarFechadaSala");
   assert.match(PAUTA_CF, /avancar/, "escolher não aceita o avançador de saco compartilhado");
@@ -84,29 +95,44 @@ test("o rodízio do Carro-Forte sobe para o documento da sala em multiplayer", (
     !/O RODÍZIO NÃO SOBE JUNTO/.test(PAUTA_CF),
     "o comentário ainda diz que o rodízio não sobe — o contrato mudou",
   );
-  assert.match(GAME_CF, /function avancarRodizio/, "game.js perdeu avancarRodizio");
-  assert.match(
-    GAME_CF,
-    /escolher\(local,anterior\|\|null,meu,(avancarRodizio|avancarSalaELocal)\)/,
-    "abrirPauta não passa avancarRodizio para a pauta",
-  );
-  /* 11/10/2026 (Tarefa 4): o invólucro continua usando o avançador do saco e guarda o saco no aparelho do Mestre */
-  assert.match(GAME_CF, /avancarSalaELocal=r=>\{[^}]*avancarRodizio\(/, "o invólucro do rodízio deixou de usar avancarRodizio");
-  assert.match(GAME_CF, /marcarFechadaSala/, "marcarFechada não delega à sala em multiplayer");
-  assert.match(
-    GAME_CF,
-    /MosaicoPauta\?\.rodizio/,
-    "fechadas() não lê o rodízio canônico da sala",
-  );
-  /* Solo/offline ainda pode usar localStorage — multiplayer não pode ser a
-     única fonte do saco no aparelho do Mestre na hora do sorteio. */
-  const escolher = PAUTA_CF.slice(PAUTA_CF.indexOf("async function escolher"));
-  const mestreBlock = escolher.slice(0, escolher.indexOf("/* Convidado"));
-  assert.match(mestreBlock, /partida\.rodizio/, "mestre não persiste o saco no doc da sala");
-  assert.ok(
-    /getDoc/.test(mestreBlock),
-    "mestre sorteia sem ler a sala antes — recarga redesenharia a pergunta",
-  );
+  assert.match(GAME_CF, /escolher\(local,anterior\|\|null,meu,avancarSalaELocal,reabrir\)/);
+  assert.match(GAME_CF, /avancarSalaELocal=r=>\{[^}]*avancarRodizio\(/);
+  assert.match(GAME_CF, /salvarRodizio\(t\.rodizio\)/);
+  assert.match(GAME_CF, /marcarFechadaSala/);
+  assert.match(GAME_CF, /MosaicoPauta\?\.rodizio/);
+
+  const partida = {
+    pergunta: 'peso', variacao: 'v02',
+    rodizio: { ultima: 'peso', saco: ['janela','quem'], fechadas: [] },
+  };
+  const gravacoes = [];
+  const { window } = carregarMesa('pauta-da-mesa.js', {
+    doc: (_, grupo, codigo) => grupo + '/' + codigo,
+    getDoc: async ref => {
+      assert.equal(ref, 'mosaico/AB23CD');
+      return { exists: () => true, data: () => ({ partida: structuredClone(partida) }) };
+    },
+    updateDoc: async (ref, patch) => {
+      assert.equal(ref, 'mosaico/AB23CD');
+      gravacoes.push(structuredClone(patch));
+      for (const [campo, valor] of Object.entries(patch)) partida[campo.split('.')[1]] = structuredClone(valor);
+    },
+  });
+  const pauta = window.MosaicoPauta;
+  const sorteioLocal = () => assert.fail('o rodízio da sala deve prevalecer sobre o sorteio local');
+  const avancar = new Function('PARTIDAS',
+    GAME_CF.match(/function avancarRodizio\(r\)\{[\s\S]*?\n\}/)[0] + ';return avancarRodizio;')(
+      { peso: {}, janela: {}, quem: {} });
+  assert.equal((await pauta.escolher(sorteioLocal, null, {}, avancar)).pergunta, 'peso');
+  assert.equal(gravacoes.length, 0, 'a recarga não deve sortear de novo');
+  await pauta.marcarFechadaSala('peso');
+  const nova = await pauta.escolher(sorteioLocal, 'peso', {}, avancar, true);
+  assert.equal(nova.variacao, 'v02', 'reabrir preserva a ocorrência da mesa');
+  assert.equal(nova.pergunta, 'janela');
+  assert.equal(gravacoes.at(-1)['partida.pergunta'], 'janela');
+  assert.deepEqual(gravacoes.at(-1)['partida.rodizio'], {
+    ultima: 'janela', saco: ['quem'], fechadas: ['peso'],
+  });
 });
 
 test("landings e redirects chegam a fluxos que existem", () => {

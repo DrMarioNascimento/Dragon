@@ -118,7 +118,27 @@ describe("carro-forte · a ordem das opções", () => {
   });
 
   it("a tela de dedução pede a ordem sorteada, com chave por campo", () => {
-    assert.match(fonte, /optionList\(opts,'',state\.game\+'·'\+label\)/);
+    const campos = [['Primeiro', ['A', 'B', 'C', 'D']], ['Segundo', ['A', 'B', 'C', 'D']]];
+    const telas = {};
+    const $ = id => telas[id] ??= { querySelectorAll: () => [] };
+    const state = { game: 'peso', relacoes: new Set(), semente: 963 };
+    const funcs = fonte.match(/function optionList\([\s\S]*?function renderFinal\(\)\{[\s\S]*?\n\}/)?.[0];
+    assert.ok(funcs);
+    const chaves = [];
+    const chamar = new Function('state', 'PARTIDAS', 'ordenar', '$', 'HIPOTESES', 'RELACOES', 'exibirTexto',
+      funcs + ';renderFinal();');
+    chamar(state, { peso: { fields: campos, testes: ['T1', 'T2'] } }, (opcoes, chave) => {
+      chaves.push(chave);
+      return ordenar(state)(opcoes, chave);
+    }, $, [], [], x => x);
+    for (const [nome, opcoes] of campos) {
+      const chave = state.game + '·' + nome;
+      assert.ok(chaves.includes(chave), 'faltou a semente de ' + nome);
+      const html = telas.finalForm.innerHTML.split('name="' + nome + '">')[1]?.split('</select>')[0];
+      assert.ok(html);
+      const exibidas = [...html.matchAll(/<option>([^<]+)<\/option>/g)].map(m => m[1]);
+      assert.deepEqual(exibidas, ordenar(state)(opcoes, chave));
+    }
     assert.match(fonte, /state\.semente=\(Math\.random\(\)/);
   });
 });

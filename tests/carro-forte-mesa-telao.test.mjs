@@ -18,6 +18,8 @@
  * aqui não é o desenho da tela — é a regra: o jogador não encerra o que é da
  * mesa, e nenhuma tela do MOSAICO pode ser um beco sem saída.
  */
+import { carregarMesa } from './carro-forte-ensaio.mjs';
+import { runInNewContext } from 'node:vm';
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
@@ -244,14 +246,56 @@ test("o telão vivo é medido pela batida recente, não por ter existido um dia"
  * pessoas liam como se fosse o resultado da mesa.
  */
 
-test("a nota de cada um sobe pelo relé, que é o que a regra permite", () => {
-  assert.match(PAUTA, /tipo: 'placar'/, "ninguém entrega nota nenhuma");
-  assert.match(
-    PAUTA,
-    /jogadorId: uid/,
-    "o pedido não se identifica — a regra de acoes exige jogadorId == request.auth.uid e recusaria",
-  );
-  assert.match(PAUTA, /atendido: true/, "o Mestre não carimba a nota arquivada, e ela entraria duas vezes");
+test("a nota e o recibo são confirmados juntos e uma entrega repetida não muda a nota", async () => {
+  const sala = 'mosaico/AB23CD';
+  const docs = new Map([
+    [sala, { ativa: true, partida: { pergunta: 'peso', abertaEmMs: 5 } }],
+    [sala + '/jogadores/mestre', { nome: 'Ana' }],
+  ]);
+  const gravacoes = [];
+  let receber;
+  const caminho = (_, ...partes) => partes.join('/');
+  const lerDoc = ref => ({ ref, exists: () => docs.has(ref), data: () => structuredClone(docs.get(ref)) });
+  const { window } = carregarMesa('pauta-da-mesa.js', {
+    doc: caminho, collection: caminho, getDoc: lerDoc, getDocs: () => ({ size: 1 }),
+    query: ref => ref, orderBy() {},
+    onSnapshot(ref, fn) {
+      assert.equal(ref, sala + '/acoes');
+      receber = fn;
+      return () => {};
+    },
+    addDoc(ref, dados) {
+      const key = ref + '/' + docs.size;
+      docs.set(key, dados);
+      receber({ docChanges: () => [{ type: 'added', doc: lerDoc(key) }] });
+    },
+    async runTransaction(_, executar) {
+      const lote = [];
+      const resultado = await executar({ get: lerDoc, update: (ref, dados) => lote.push([ref, dados]) });
+      for (const [ref, dados] of lote) {
+        if (ref === sala) docs.get(ref).partida.placar = dados['partida.placar'];
+        else Object.assign(docs.get(ref), dados);
+      }
+      gravacoes.push(lote);
+      return resultado;
+    },
+  });
+  const pauta = window.MosaicoPauta;
+  await pauta.escolher(() => assert.fail('a pergunta já estava definida'));
+  const listas = [];
+  await pauta.arbitrarPlacar(notas => listas.push(structuredClone(notas)));
+  for (const pontos of [76, 99]) {
+    assert.ok(await pauta.entregarNota(pontos, 'peso'));
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  const [pedido, atualizacao] = gravacoes[0];
+  assert.equal(pedido[1].atendido, true);
+  assert.equal(atualizacao[0], sala);
+  assert.equal(docs.get(pedido[0]).jogadorId, 'mestre');
+  assert.equal(docs.get(pedido[0]).tipo, 'placar');
+  assert.deepEqual(listas.at(-1), [{ nome: 'Ana', pontos: 76 }]);
+  assert.equal(gravacoes[1].length, 1, 'uma segunda nota só deve receber o recibo');
+  assert.equal(gravacoes[1][0][1].atendido, true);
 });
 
 test("nenhum placar parcial sai, nem para o Mestre", () => {
@@ -283,21 +327,23 @@ test("nenhum placar parcial sai, nem para o Mestre", () => {
   );
 });
 
-/* O passo "hipóteses que caem" se calcula a partir do dossiê de quem lê: cada
-   pessoa tem o seu. Na tela grande ele seria coletivo e não é. */
+/* A revisão individual pode mencionar provas que faltaram ao jogador.
+   O telão precisa revelar exatamente os mesmos passos para todos. */
 test("o passo que depende do dossiê de cada um não sobe para o telão", () => {
-  assert.match(GAME, /function passosDaRevelacao\(incluirCaidas\)/, "os passos não foram separados");
-  assert.match(
-    GAME,
-    /return incluirCaidas\?steps:steps\.filter\(x=>x\.k!=='HIPÓTESES QUE CAEM'\)/,
-    "o filtro sumiu — o dossiê de um aparelho iria para a tela grande",
-  );
-  assert.match(
-    GAME,
-    /state\.passos=passosDaRevelacao\(false\)/,
-    "o Mestre publica a revelação com o passo privado dentro",
-  );
-  assert.match(GAME, /passosDaRevelacao\(true\)/, "o celular perdeu o passo que é dele");
+  const passos = GAME.match(/function passosDaRevelacao\([^)]*\)\{[\s\S]*?\n\}/)?.[0];
+  assert.ok(passos);
+  const g = { question: 'Pergunta', desafio: 'Teste', limite: 'Limite', revelacao: ['', 'Verificação'] };
+  const render = new Function('PARTIDAS', 'state', 'pontuar', 'listar', 'tituloF', passos + ';return passosDaRevelacao;');
+  const ensaiar = faltam => render({ peso: g }, { game: 'peso' }, () => ({ faltam }), xs => xs.join(), x => x);
+  const ana = ensaiar(['pista de Ana']);
+  const bia = ensaiar([]);
+  assert.match(JSON.stringify(ana(true)), /pista de Ana/);
+  assert.doesNotMatch(JSON.stringify(ana(false)), /SEU DOSSIÊ|pista de Ana/);
+  assert.deepEqual(ana(false), bia(false));
+  assert.ok(ana(false).some(p => p.h === g.question));
+  assert.deepEqual(ana(true).filter(p => p.k !== 'SEU DOSSIÊ'), ana(false));
+  assert.match(GAME, /state\.passos=passosDaRevelacao\(false\)/);
+  assert.match(GAME, /function renderReveal\(\)\{\s*const steps=passosDaRevelacao\(true\)/);
 });
 
 test("com telão o celular não repete a revelação nem o pódio", () => {
@@ -427,15 +473,25 @@ test("quem vira a página é a mesa, e o convidado vê por quê", () => {
 /* Fechar por tempo passou a marcar a atividade como concluída — e a conta
    antiga dava a nota cheia a quem não encostou em nenhuma. */
 test("o ponto sensorial mede o que foi alcançado, não quantas atividades acabaram", () => {
-  assert.ok(
-    !/sensorDone\.size\/g\.activities\.length/.test(GAME),
-    "voltou a conta que dá 10 de 10 para quem não descobriu nada",
-  );
-  assert.match(
-    GAME,
-    /const sensorial=doSensor\?Math\.round\(state\.colhidos\.size\/doSensor\*10\):0;/,
-    "o ponto sensorial deixou de medir a colheita",
-  );
+  const window = {};
+  runInNewContext(ler('jogos/a-manha-do-carro-forte/a-mesa/ata-carro.js'), { window });
+  const corpo = GAME.match(/function pontuar\(\)\{[\s\S]*?\n\}/)?.[0];
+  assert.ok(corpo);
+  const g = { obrigatorios: ['f1'], testes: ['t'], fields: [], centrais: ['f1'], incidentais: [] };
+  const estado = {
+    game: 'peso', marcados: new Set(), relacoes: new Set(), sensorDone: new Set(['a','b','c']),
+  };
+  const avaliar = new Function('window', 'PARTIDAS', 'state', 'mao', 'HIPOTESES', 'RELACOES', 'sensoriais',
+    corpo + ';return pontuar();');
+  function medir(colhidos, sensores = ['f1','f2','f3']) {
+    estado.colhidos = new Set(colhidos);
+    return avaliar(window, { peso:g }, estado, () => new Set(), [], [], () => sensores).sensorial;
+  }
+  assert.equal(medir([]), 0, 'apenas terminar não rende pontos');
+  assert.equal(medir(['f1','outra']), 3, 'fragmentos alheios à atividade não pontuam');
+  assert.equal(medir(['f1','f2']), 7);
+  assert.equal(medir(['f1','f2','f3']), 10);
+  assert.equal(medir(['f1'], []), 0);
 });
 
 /* A resolução era publicada dentro de renderScore(), que só roda quando o
@@ -616,6 +672,13 @@ test("os três carimbos de cache da Mesa dizem a mesma versão", () => {
   const achados = [...MESA_HTML.matchAll(/(styles\.css|pauta-da-mesa\.js|game\.js)\?v=([^'"]+)/g)]
     .map((m) => ({ arquivo: m[1], versao: m[2] }));
   assert.equal(achados.length, 3, `esperava 3 carimbos, achei ${achados.length}`);
+  for (const script of ['variacoes-carro-dados.js', 'variacoes-carro.js']) {
+    for (const pagina of ['celular', ...PAGINAS]) {
+      const html = ler('jogos/a-manha-do-carro-forte/a-mesa/' + pagina + '.html');
+      const versao = html.split(script + '?v=')[1]?.split(/['"]/)[0];
+      assert.equal(versao, achados[0].versao, pagina + ' precisa carregar a mesma versão de ' + script);
+    }
+  }
   const versoes = [...new Set(achados.map((a) => a.versao))];
   assert.equal(
     versoes.length,
